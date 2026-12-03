@@ -1,0 +1,18 @@
+棋弈五子棋 第三方组件与许可声明
+
+本 APK 内含 Rapfi（五子棋引擎）及其权重，不是本项目编写的代码，版权归各自作者。
+本项目只做交叉编译、配置与打包。
+
+  licenses/GPL-3.0-Rapfi.txt        Rapfi 的 GPL v3 全文
+  rapfi/Networks-LICENSE-CC0.txt    Rapfi 权重的 CC0 1.0 全文
+
+  上游  https://github.com/dhbloo/rapfi
+  提交  3c94c2a976f24a0dd1c5517623e9ab6fffe66bd7
+  许可  GNU GPL v3（含 1 处 Android 链接补丁，见 docs/patches/rapfi-android-pthread.patch）
+
+  权重  https://github.com/dhbloo/rapfi-networks
+  提交  e32ad77a5364363b3e3a02b3f9e8610ade19ea98
+  许可  CC0 1.0
+
+GPL v3 要求分发时一并提供对应源码与许可证；本机材料见 docs/distribution.md。
+本包仅限本机自用，未经确认不得对外分发。

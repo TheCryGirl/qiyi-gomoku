@@ -1,0 +1,271 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  传统棋桌主界面：顶部标题+设置 → 状态行 → 木框棋盘（尽量大）→ 常用操作行 → 可收起素材栏 → 可折叠结果区。
+  棋种切换/清空/标准开局/换边/搜索参数/FEN 输入/引擎长描述都不常驻，收进右上「设置」。
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root_layout"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/table_felt"
+    android:orientation="vertical"
+    android:padding="8dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_top_bar"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingLeft="14dp"
+        android:paddingRight="6dp"
+        android:paddingTop="6dp"
+        android:paddingBottom="6dp">
+
+        <TextView
+            android:id="@+id/text_title"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/table_title"
+            android:textColor="@color/gold_text"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+
+        <ImageButton
+            android:id="@+id/btn_settings"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="@drawable/bg_icon_button"
+            android:contentDescription="@string/settings_title"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_settings_gear" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/text_status"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:background="@drawable/bg_status_bar"
+        android:paddingLeft="12dp"
+        android:paddingRight="12dp"
+        android:paddingTop="6dp"
+        android:paddingBottom="6dp"
+        android:textColor="@color/cream_text"
+        android:textSize="14sp"
+        android:textStyle="bold" />
+
+    <FrameLayout
+        android:id="@+id/board_frame"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="6dp"
+        android:layout_weight="1"
+        android:background="@drawable/bg_board_frame"
+        android:padding="10dp">
+
+        <com.qiyi.board.view.BoardView
+            android:id="@+id/board_view"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:minHeight="160dp" />
+    </FrameLayout>
+
+    <!-- 引擎异常提示：平时无内容不占高 -->
+    <!-- 引擎异常提示：默认隐藏，只有准备中/未接入/出错才由 showEngineNotice 显示 -->
+    <TextView
+        android:id="@+id/text_engine"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:maxLines="2"
+        android:paddingLeft="4dp"
+        android:paddingRight="4dp"
+        android:paddingTop="4dp"
+        android:textColor="@color/warn_text"
+        android:textSize="12sp"
+        android:visibility="gone" />
+
+    <!-- 结果区：只有分析时可见，高度受限，不挤底部 -->
+    <LinearLayout
+        android:id="@+id/panel_result"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:background="@drawable/bg_panel"
+        android:orientation="vertical"
+        android:paddingLeft="8dp"
+        android:paddingRight="8dp"
+        android:paddingTop="4dp"
+        android:paddingBottom="4dp"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/text_result_title"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:textColor="@color/cream_text"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/btn_toggle_result"
+                style="@style/QiYiButton.Compact"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minWidth="0dp"
+                android:text="@string/collapse" />
+        </LinearLayout>
+
+        <!-- 固定 88dp：确定高度才真正生效，长内容内部滚动 -->
+        <ScrollView
+            android:id="@+id/scroll_result"
+            android:layout_width="match_parent"
+            android:layout_height="88dp">
+
+            <TextView
+                android:id="@+id/text_result"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:fontFamily="monospace"
+                android:textColor="@color/cream_text"
+                android:textIsSelectable="true"
+                android:textSize="12sp" />
+        </ScrollView>
+    </LinearLayout>
+
+    <!-- 常用操作一行：撤销 / 摆棋 /（分析 ⇄ 停止） -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/btn_undo"
+            style="@style/QiYiButton"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/action_undo" />
+
+        <Button
+            android:id="@+id/btn_palette_toggle"
+            style="@style/QiYiButton"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/action_setup" />
+
+        <Button
+            android:id="@+id/btn_flip"
+            style="@style/QiYiButton"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/action_flip" />
+
+        <Button
+            android:id="@+id/btn_analyze"
+            style="@style/QiYiButton.Primary"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1.3"
+            android:text="@string/action_analyze" />
+    </LinearLayout>
+
+    <!-- 素材栏：默认收起 -->
+    <HorizontalScrollView
+        android:id="@+id/scroll_palette"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:scrollbars="none"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:id="@+id/palette"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal" />
+    </HorizontalScrollView>
+
+    <!--
+      桌面不再显示、但保留 id 与最小接线的控件（避免重写 Activity 架构、丢失既有能力）：
+      棋种单选、清空/标准开局/轮到谁、五子的旧分析按钮与两个停止按钮。
+      它们全部 visibility=gone 且不占位，原有 handler 继续复用。
+      局面（FEN）输入/导入/导出已整块移除，内部 Fen 编码不受影响。
+    -->
+    <RadioGroup
+        android:id="@+id/group_kind"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:visibility="gone">
+
+        <RadioButton
+            android:id="@+id/radio_gomoku"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/kind_gomoku" />
+
+        <RadioButton
+            android:id="@+id/radio_xiangqi"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/kind_xiangqi" />
+    </RadioGroup>
+
+    <Button
+        android:id="@+id/btn_clear"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:visibility="gone" />
+
+    <Button
+        android:id="@+id/btn_reset"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:visibility="gone" />
+
+    <Button
+        android:id="@+id/btn_swap_side"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:visibility="gone" />
+
+    <Button
+        android:id="@+id/btn_analyze_gomoku"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:id="@+id/panel_gomoku_actions"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:orientation="horizontal"
+        android:visibility="gone" />
+
+    <Button
+        android:id="@+id/btn_stop"
+        style="@style/QiYiButton.Stop"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:enabled="false"
+        android:visibility="gone" />
+
+    <Button
+        android:id="@+id/btn_stop_gomoku"
+        style="@style/QiYiButton.Stop"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:enabled="false"
+        android:visibility="gone" />
+
+</LinearLayout>

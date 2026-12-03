@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background">#3E2723</color>
+
+    <!-- 传统棋桌配色：暗棕桌面 + 暖金描边 + 米色文字，靠色块分层，不用浓重纹理 -->
+    <color name="table_felt">#3B2A20</color>
+    <color name="wood_dark">#2A1B12</color>
+    <color name="wood_mid">#6B4A2F</color>
+    <color name="wood_light">#7A5636</color>
+    <color name="wood_surface">#E8D3AE</color>
+
+    <color name="gold_text">#F0D48A</color>
+    <color name="gold_line">#E8CE84</color>
+    <color name="border_gold">#C9A227</color>
+    <color name="cream_text">#F2E6D0</color>
+    <color name="warn_text">#FFB4A2</color>
+
+    <!-- 按钮：不透明底 + 描边；禁用态中间灰，仍可辨识 -->
+    <color name="btn_fill">#5C3E28</color>
+    <color name="btn_fill_pressed">#7A5636</color>
+    <color name="btn_stroke">#C9A227</color>
+    <color name="btn_text">#F7EAD3</color>
+
+    <color name="btn_disabled_fill">#4A4038</color>
+    <color name="btn_disabled_stroke">#8A857F</color>
+    <color name="btn_disabled_text">#C9C4BE</color>
+
+    <!-- 主操作（分析）：暖金底 + 深棕字；停止：深红底 + 白字（白字才过 4.5） -->
+    <color name="btn_primary_fill">#D9A93A</color>
+    <color name="btn_primary_fill_pressed">#B98A24</color>
+    <color name="btn_primary_text">#2A1B12</color>
+    <color name="btn_stop_fill">#8E2A20</color>
+    <color name="btn_stop_fill_pressed">#6B1F17</color>
+    <color name="btn_stop_text">#FFFFFF</color>
+
+    <color name="surface_bg">#3B2A20</color>
+    <color name="text_primary">#F2E6D0</color>
+    <!-- 设置对话框面板底色：显式深木，所有动态视图文字色按它选 -->
+    <color name="panel_bg">#4A3423</color>
+</resources>

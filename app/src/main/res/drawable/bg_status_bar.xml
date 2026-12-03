@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 状态行：比桌面略深的色块，用于紧凑承载行棋/进度提示 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/wood_dark" />
+    <corners android:radius="6dp" />
+</shape>

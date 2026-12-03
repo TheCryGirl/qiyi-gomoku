@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.QiYi" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="colorPrimary">#6B4A2F</item>
+        <item name="colorPrimaryVariant">#2A1B12</item>
+        <item name="colorOnPrimary">#F2E6D0</item>
+        <item name="colorSecondary">#D9A93A</item>
+        <item name="colorOnSecondary">#2A1B12</item>
+        <item name="android:statusBarColor">#2A1B12</item>
+        <item name="android:navigationBarColor">#2A1B12</item>
+        <!-- 窗口背景固定为暗棕桌面：按钮/文字对比不受系统深浅色主题影响，仍跟随系统字体 -->
+        <item name="android:windowBackground">@color/table_felt</item>
+        <!-- 对话框也用暗色木桌配色，避免白底与暖金标题冲突 -->
+        <item name="materialAlertDialogTheme">@style/Theme.QiYi.Dialog</item>
+        <item name="alertDialogTheme">@style/Theme.QiYi.Dialog</item>
+    </style>
+
+    <style name="Theme.QiYi.Dialog" parent="ThemeOverlay.MaterialComponents.MaterialAlertDialog">
+        <item name="colorSurface">@color/panel_bg</item>
+        <item name="colorOnSurface">@color/cream_text</item>
+        <item name="colorPrimary">@color/gold_text</item>
+        <item name="android:textColorPrimary">@color/cream_text</item>
+        <item name="android:textColorSecondary">@color/gold_text</item>
+        <!--
+          AppCompat AlertDialog 的标题条与按钮栏取的是 android:windowBackground /
+          colorBackground，而不是 colorSurface；这里一并压成深木色，
+          否则深色 App 里会出现「白底 + 浅金标题」看不清。
+        -->
+        <item name="android:windowBackground">@color/panel_bg</item>
+        <item name="android:colorBackground">@color/panel_bg</item>
+        <item name="colorBackgroundFloating">@color/panel_bg</item>
+        <!-- 底部按钮文字跟随金/米色，而不是默认蓝色或深色 -->
+        <item name="colorAccent">@color/gold_text</item>
+        <item name="android:textColorTertiary">@color/cream_text</item>
+    </style>
+</resources>

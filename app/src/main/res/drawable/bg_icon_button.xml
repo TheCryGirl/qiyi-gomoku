@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 齿轮按钮底：深木色圆角块 + 暖金描边，保证 48dp 触控区可辨 -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_pressed="true">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/wood_light" />
+            <stroke android:width="2dp" android:color="@color/gold_text" />
+            <corners android:radius="8dp" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@color/wood_mid" />
+            <stroke android:width="1dp" android:color="@color/gold_line" />
+            <corners android:radius="8dp" />
+        </shape>
+    </item>
+</selector>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 常用按钮文字：禁用态浅灰（配深灰底），其余米色（配深木底） -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_enabled="false" android:color="@color/btn_disabled_text" />
+    <item android:color="@color/btn_text" />
+</selector>

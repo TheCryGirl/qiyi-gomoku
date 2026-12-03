@@ -1,0 +1,36 @@
+// 本工程复用 01 号项目留下的一份「已减配」的离线依赖缓存：
+// 该缓存里没有 appcompat 默认要求的 androidx.core:core:1.13.0 / kotlin-stdlib:1.8.22 等版本，
+// 只有 1.13.1、lifecycle 2.8.7、constraintlayout 2.1.4 等实际存在的版本。
+// 这些约束把传递依赖钉到缓存中确实存在的版本上，避免 --offline 解析失败。
+// 版本号不是随意选的，均可由 files-2.1 下的目录名核对。
+
+configurations.all {
+    resolutionStrategy {
+        force("androidx.core:core:1.13.1")
+        force("androidx.core:core-ktx:1.13.1")
+        force("androidx.lifecycle:lifecycle-runtime:2.8.7")
+        force("androidx.lifecycle:lifecycle-livedata:2.8.7")
+        force("androidx.lifecycle:lifecycle-livedata-core:2.8.7")
+        force("androidx.lifecycle:lifecycle-viewmodel:2.8.7")
+        force("androidx.lifecycle:lifecycle-viewmodel-savedstate:2.8.7")
+        force("androidx.lifecycle:lifecycle-process:2.8.7")
+        force("androidx.lifecycle:lifecycle-common:2.8.7")
+        force("androidx.annotation:annotation-experimental:1.4.1")
+        force("androidx.constraintlayout:constraintlayout:2.1.4")
+        force("androidx.constraintlayout:constraintlayout-core:1.0.4")
+        force("org.jetbrains.kotlin:kotlin-stdlib:2.0.21")
+        force("org.jetbrains.kotlin:kotlin-stdlib-jdk7:2.0.21")
+        force("org.jetbrains.kotlin:kotlin-stdlib-jdk8:2.0.21")
+        // lifecycle 2.8.7 会引入 coroutines 1.7.3，缓存里只有 1.6.4 / 1.8.1
+        force("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+        force("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.1")
+        force("org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.8.1")
+        // viewpager 体系由 material / appcompat 传递引入，缓存里只有较新的版本
+        force("androidx.viewpager2:viewpager2:1.1.0")
+        force("androidx.recyclerview:recyclerview:1.3.1")
+        force("androidx.viewpager:viewpager:1.0.0")
+        force("androidx.coordinatorlayout:coordinatorlayout:1.1.0")
+        force("androidx.drawerlayout:drawerlayout:1.1.1")
+        force("androidx.cardview:cardview:1.0.0")
+    }
+}

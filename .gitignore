@@ -1,0 +1,21 @@
+# Build output
+build/
+app/build/
+.gradle/
+*.apk
+*.aab
+build-logs/
+
+# IDE / local machine
+.idea/
+*.iml
+local.properties
+.DS_Store
+Thumbs.db
+
+# Third-party engine binaries and network weights are NOT distributed here.
+# Put your own copies back before building a runnable APK.
+app/src/main/jniLibs/
+app/src/main/assets/nnue/
+app/src/main/assets/rapfi/*.lz4
+app/src/main/assets/rapfi/*.bin

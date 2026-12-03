@@ -1,0 +1,50 @@
+# 棋弈五子棋 (QiYi Gomoku)
+
+离线 Android 五子棋摆棋与复盘工具。内置 Rapfi 引擎（运行时可自备二进制与权重），支持 15×15 棋盘、多种比赛开局、引擎分析与胜率、连续分析和棋盘翻转。
+
+## 功能
+
+- **比赛开局**：无禁手、有禁手、Swap2、三手交换五手两打、塔拉山口-10（十打）、索索夫-8（八打）。
+- **开局流程**：位置约束（天元 / 3×3 / 5×5 / 7×7 / 9×9）、交换、打点、点选保留；十打/八打会拒绝互为旋转或镜像对称的候选点；开局阶段可撤销（阶段、交换记录、声明数与盘面一起回退）。
+- **引擎分析**：首选、候选、实际搜索深度、Rapfi 自报胜率；开局阶段和空盘也可分析，引擎没给的数据显示为「—」，不估算。
+- **连续分析**：手动分析后按上一轮 PV 跟随，命中时先显示「上轮预测」，新结果返回后替换；复用引擎进程与搜索缓存。
+- **界面**：自绘棋盘、翻转视角、摆棋素材、两步确认、撤销、自动保存局面。
+
+## 版本
+
+当前源码对应 **1.3.0**（`versionCode 4`），包名 `com.qiyi.gomoku`，minSdk 29 / targetSdk 35，仅 arm64-v8a。
+
+## 构建
+
+需要 JDK 17、Android SDK 35、Gradle 8.x：
+
+```bash
+./gradlew :app:assembleDebug
+```
+
+本仓库**不包含**以下第三方文件，构建出的 APK 在分析前需要自行补齐：
+
+- `app/src/main/jniLibs/arm64-v8a/librapfi.so`（Rapfi 可执行文件，GPLv3）
+- `app/src/main/assets/rapfi/*.lz4`、`*.bin`（Rapfi 权重，CC0）
+
+`app/src/main/assets/engine-manifest.properties` 记录了这些文件的文件名、大小与 SHA-256，补齐后会按清单校验。没有引擎与权重时，摆棋、开局、棋谱等功能仍可离线使用，分析会明确提示引擎不可用。
+
+## 测试
+
+纯 JVM 测试不依赖设备，覆盖棋盘模型、开局状态机、协议解析、引擎进程复用等：
+
+```powershell
+pwsh -NoProfile -File testtools/run-tests.ps1
+```
+
+`testtools` 里的一些脚本默认从相邻的离线 Android 环境取 JDK/Gradle；换机器时请按 `-GameToolsRoot` 或脚本内说明调整。
+
+## 第三方与许可
+
+- 应用源码：MIT，见 [LICENSE](LICENSE)。
+- Rapfi：GPLv3；Rapfi 权重：CC0 1.0。仓库不 redistribution 这些文件，详见 [NOTICE.md](NOTICE.md)。
+- 本项目不是 Rapfi 官方项目，也不代表其作者。
+
+## 声明
+
+引擎分析结果来自真实引擎输出；本仓库未附带权重，也未在真机上做棋力测评，不承诺等级分或胜率。

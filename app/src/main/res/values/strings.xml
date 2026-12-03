@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">棋弈五子棋</string>
+    <string name="action_flip">翻转</string>
+
+    <string name="table_title">棋弈 · 象棋</string>
+    <string name="table_title_format">棋弈 · %1$s</string>
+    <string name="table_title_rule_format">棋弈 · %1$s · %2$s</string>
+
+    <!-- 五子棋规则 -->
+    <string name="settings_rule">五子棋规则</string>
+    <string name="rule_freestyle">无禁手</string>
+    <string name="rule_renju">有禁手</string>
+    <string name="rule_hint_renju">黑方禁手：三三、四四、长连；白方无禁手。自由开局，不实现比赛交换。</string>
+    <string name="rule_hint_freestyle">双方均无禁手，任意落子。</string>
+    <string name="rule_forbidden_generic">禁手，不能落在这里</string>
+
+    <string name="settings_title">设置</string>
+    <string name="action_undo">撤销</string>
+    <string name="action_setup">摆棋</string>
+    <string name="action_setup_hide">收起摆棋</string>
+    <string name="action_analyze">分析</string>
+    <string name="action_stop">停止</string>
+    <string name="action_switch_side">切换轮次</string>
+    <string name="collapse">收起</string>
+    <string name="expand">展开</string>
+
+    <string name="kind_gomoku">五子棋 15×15（无禁手）</string>
+    <string name="kind_xiangqi">象棋 9×10</string>
+    <string name="kind_short_gomoku">五子棋</string>
+    <string name="kind_short_xiangqi">象棋</string>
+
+    <string name="settings_switch_kind">棋种切换</string>
+    <string name="settings_flow">对局</string>
+    <string name="settings_search">搜索参数</string>
+    <string name="settings_engine">引擎</string>
+</resources>
