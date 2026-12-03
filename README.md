@@ -14,6 +14,10 @@
 
 当前源码对应 **1.3.0**（`versionCode 4`），包名 `com.qiyi.gomoku`，minSdk 29 / targetSdk 35，仅 arm64-v8a。
 
+## 下载
+
+Release `v1.3.0` 提供可直接安装的 APK，内含 Rapfi（GPLv3）与 Rapfi Networks 权重（CC0 1.0）。源码仓库本身不包含这些二进制与权重。
+
 ## 构建
 
 需要 JDK 17、Android SDK 35、Gradle 8.x：
