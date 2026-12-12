@@ -17,7 +17,7 @@
 
 ## 试用包
 
-源码仓库不包含 APK、Rapfi 二进制和权重。现有 Release `v1.3.0` 对应 1.x，不是本分支；2.1.0 的本地试用包只在开发工作区单独交付，没有发布到 GitHub。
+源码树不包含 APK、Rapfi 二进制和权重。Release [`v2.1.0`](https://github.com/TheCryGirl/qiyi-gomoku/releases/tag/v2.1.0) 附带本分支构建的调试签名 APK，内含 Rapfi 与权重，仅供本地试用，尚未在真机上验收。Release `v1.3.0` 对应 1.x。
 
 2.1.0 对比赛开局的底盘执行可达性校验，有历史时可从选择弹窗继续撤销；损坏盘面不会自动覆盖原档。
 
