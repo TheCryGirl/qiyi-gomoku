@@ -1,0 +1,16 @@
+diff --git a/Rapfi/CMakeLists.txt b/Rapfi/CMakeLists.txt
+index b2c8f6b..31498e1 100644
+--- a/Rapfi/CMakeLists.txt
++++ b/Rapfi/CMakeLists.txt
+@@ -599,6 +599,11 @@ elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR CMAKE_CXX_COMPILER_ID STREQUAL "C
+         if(NO_COMMAND_MODULES)
+             target_link_libraries(rapfi PRIVATE -static)
+         endif()
++    elseif(ANDROID)
++        # Bionic folds pthread into libc, and the NDK sysroot ships no libpthread.so,
++        # so linking pthread fails with "unable to find library -lpthread".
++        # libatomic is still present and is kept.
++        target_link_libraries(rapfi PRIVATE atomic)
+     elseif(NOT EMSCRIPTEN)
+         if(NO_MULTI_THREADING AND NO_COMMAND_MODULES)
+             target_link_libraries(rapfi PRIVATE -static)

@@ -1,0 +1,15 @@
+棋弈五子棋 引擎来源与构建记录
+rapfi.repo     https://github.com/dhbloo/rapfi
+rapfi.commit   3c94c2a976f24a0dd1c5517623e9ab6fffe66bd7
+rapfi.license  GNU GPL v3
+rapfi.patch    docs/patches/rapfi-android-pthread.patch
+networks.repo  https://github.com/dhbloo/rapfi-networks
+networks.commit e32ad77a5364363b3e3a02b3f9e8610ade19ea98
+networks.license CC0 1.0
+toolchain      Android NDK r27d, API 29, arm64-v8a
+file           assets/rapfi/config.toml
+file           assets/rapfi/mix9svqfreestyle_bsmix.bin.lz4
+file           assets/rapfi/mix9svqrenju_bs15_black.bin.lz4
+file           assets/rapfi/mix9svqrenju_bs15_white.bin.lz4
+file           assets/rapfi/model210901.bin
+binary         lib/arm64-v8a/librapfi.so
