@@ -176,6 +176,7 @@ public final class PickText {
      */
     public static List<ArrowMove> arrows(SearchPick pick, State state,
                                          BoardKind kind, int rows, int cols) {
+        if (pick.finalWasNoLegalMove()) return Collections.emptyList();
         List<ArrowMove> out = new ArrayList<>();
         String primary = primaryMove(pick, state);
         int[] primarySeg = primary == null ? null : parse(kind, primary, rows, cols);
@@ -276,7 +277,7 @@ public final class PickText {
     public static String panel(SearchPick pick, BoardKind kind, int rows, int cols,
                                State state, Labeler labeler) {
         StringBuilder sb = new StringBuilder(head(pick, kind, rows, cols, state, labeler));
-        if (!pick.isEmpty()) {
+        if (!pick.isEmpty() && !pick.finalWasNoLegalMove()) {
             for (Integer index : pick.indices()) {
                 if (index == 1) {
                     continue;

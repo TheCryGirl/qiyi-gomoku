@@ -35,6 +35,17 @@ public class PickTextTest {
 
     private SearchPick pick;
 
+    @Test public void noMoveFinalClearsAllPreviousCandidateRowsAndMarkers() {
+        pick.merge(info(1, 10, 20, "7,7"));
+        pick.merge(info(2, 10, 20, "1,2", "2,2"));
+        pick.merge(bareFinal("(none)"));
+        pick.markFinished();
+        assertTrue(pick.finalWasNoLegalMove());
+        assertFalse(panel(PickText.State.FINISHED).contains("候选 2"));
+        assertTrue(PickText.arrows(pick, PickText.State.FINISHED, BoardKind.GOMOKU, 15, 15).isEmpty());
+        assertTrue(PickText.reviewRows(pick, 15, 15, null).isEmpty());
+    }
+
     @Test public void reviewRanksRealCandidatesWithoutInventingMissingRates() {
         pick.merge(info(2, 10, 20, "1,2", "2,2"));
         assertEquals("2   B3  C3", PickText.reviewRows(pick, 15, 15, null));
