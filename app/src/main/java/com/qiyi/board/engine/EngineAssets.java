@@ -2,15 +2,8 @@ package com.qiyi.board.engine;
 
 import android.content.Context;
 import android.content.res.AssetManager;
-import android.util.Log;
 
 import java.io.File;
-import java.io.FileOutputStream;
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * 把 APK 内的引擎数据（权重 / 配置）从 {@code assets} 首次复制到 {@code filesDir}。
@@ -40,8 +33,6 @@ import java.util.List;
  * 「当前工作目录 → 配置文件所在目录 → 二进制所在目录」顺序找权重。
  */
 public final class EngineAssets {
-
-    private static final String TAG = "EngineAssets";
 
     /** Pikafish 权重在 assets 下的路径。 */
     public static final String PIKAFISH_NNUE_ASSET = "nnue/pikafish.nnue";
@@ -129,107 +120,8 @@ public final class EngineAssets {
     public String install(ProgressListener listener) {
         AssetManager assets = appContext.getAssets();
         EngineManifest manifest = EngineManifest.load(assets);
-        List<EngineManifest.Entry> entries = manifest.entries();
-        if (entries.isEmpty()) {
-            String msg = "assets 里没有任何引擎资源条目（缺少 " + EngineManifest.ASSET_PATH
-                    + " 且默认项也为空）。APK 尚未包含引擎权重与配置。";
-            notifyFinished(listener, false, msg);
-            return msg;
-        }
-
-        int total = entries.size();
-        int index = 0;
-        for (EngineManifest.Entry entry : entries) {
-            index++;
-            notifyProgress(listener, entry.target(), index, total);
-            String error = copyEntry(assets, entry);
-            if (error != null) {
-                notifyFinished(listener, false, error);
-                return error;
-            }
-        }
-
-        // 复制完成后按清单整体复验一次，避免「每项都写成功但整体不一致」
-        EngineManifest.Status status = manifest.verify(engineRoot());
-        if (!status.ok()) {
-            String msg = "资源复制后复验未通过：" + status.reason();
-            notifyFinished(listener, false, msg);
-            return msg;
-        }
-        if (!manifest.fromAssets()) {
-            notifyFinished(listener, true,
-                    "引擎数据已写入（共 " + total + " 个文件）。注意：APK 内没有 "
-                            + EngineManifest.ASSET_PATH + "（只会走到这里当清单读取失败时），"
-                            + "本次未能按清单校验完整性。");
-            return null;
-        }
-        notifyFinished(listener, true, "引擎数据已就绪并校验通过（共 " + total + " 个文件）");
-        return null;
-    }
-
-    /** 复制并校验一个清单项。 */
-    private String copyEntry(AssetManager assets, EngineManifest.Entry entry) {
-        File target = new File(engineRoot(), entry.target());
-        File parent = target.getParentFile();
-        if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
-            return "无法创建目录：" + parent.getAbsolutePath();
-        }
-        File tmp = new File(target.getAbsolutePath() + ".part");
-        try (InputStream in = assets.open(entry.asset());
-             OutputStream out = new FileOutputStream(tmp)) {
-            byte[] buffer = new byte[64 * 1024];
-            int read;
-            while ((read = in.read(buffer)) > 0) {
-                out.write(buffer, 0, read);
-            }
-            out.flush();
-        } catch (IOException e) {
-            //noinspection ResultOfMethodCallIgnored
-            tmp.delete();
-            return "复制 assets/" + entry.asset() + " 失败：" + e.getMessage();
-        }
-
-        // 先校验再改名：避免把损坏内容替换掉可能还可用的旧文件
-        if (entry.bytes() > 0 && tmp.length() != entry.bytes()) {
-            long actual = tmp.length();
-            //noinspection ResultOfMethodCallIgnored
-            tmp.delete();
-            return "assets/" + entry.asset() + " 大小不符（期望 " + entry.bytes()
-                    + "，实际 " + actual + "）";
-        }
-        if (!entry.sha256().isEmpty()) {
-            String actual = EngineManifest.sha256(tmp);
-            if (actual == null || !actual.equalsIgnoreCase(entry.sha256())) {
-                //noinspection ResultOfMethodCallIgnored
-                tmp.delete();
-                return "assets/" + entry.asset() + " 校验和不符（期望 " + entry.sha256()
-                        + "，实际 " + actual + "）";
-            }
-        }
-        if (target.exists() && !target.delete()) {
-            //noinspection ResultOfMethodCallIgnored
-            tmp.delete();
-            return "无法覆盖已存在的文件：" + target.getAbsolutePath();
-        }
-        if (!tmp.renameTo(target)) {
-            //noinspection ResultOfMethodCallIgnored
-            tmp.delete();
-            return "无法重命名到目标文件：" + target.getAbsolutePath();
-        }
-        Log.i(TAG, "已安装 " + entry.asset() + " → " + target.getAbsolutePath()
-                + "（" + target.length() + " 字节）");
-        return null;
-    }
-
-    private static void notifyProgress(ProgressListener l, String name, int index, int total) {
-        if (l != null) {
-            l.onProgress(name, index, total);
-        }
-    }
-
-    private static void notifyFinished(ProgressListener l, boolean ok, String message) {
-        if (l != null) {
-            l.onFinished(ok, message);
-        }
+        String error = AssetRepair.ensure(engineRoot(), manifest, assets::open, listener);
+        if (listener != null) listener.onFinished(error == null, error == null ? "引擎资源已校验" : error);
+        return error;
     }
 }

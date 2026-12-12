@@ -189,7 +189,7 @@ public final class EngineManifest {
                 continue;
             }
             long bytes = parseLong(props.getProperty(asset + ".size"));
-            String sha = props.getProperty(asset + ".sha256", "").trim().toLowerCase();
+            String sha = props.getProperty(asset + ".sha256", "").trim().toLowerCase(java.util.Locale.ROOT);
             manifest.entries.add(new Entry(asset, target, bytes, sha));
         }
         Log.i(TAG, "已加载引擎资源清单 v" + manifest.version + "，共 "
@@ -203,6 +203,8 @@ public final class EngineManifest {
      * 其它前缀返回 {@code null}（清单写错时宁可忽略并告警，也不乱落到未知目录）。
      */
     static String targetFor(String asset) {
+        String leaf = asset.substring(asset.indexOf('/') + 1);
+        if (leaf.equals(".") || leaf.equals("..") || leaf.contains("/") || leaf.contains("\\")) return null;
         if (asset.startsWith(PIKAFISH_PREFIX)) {
             String name = asset.substring(PIKAFISH_PREFIX.length());
             return name.isEmpty() ? null : EngineAssets.PIKAFISH_DIR + "/" + name;

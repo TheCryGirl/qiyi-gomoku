@@ -568,7 +568,12 @@ public class UiContrastCheckTest {
         assertTrue("切换开局要停搜索", apply.contains("stopRunningSearch()"));
         assertTrue("切换开局要清预选", apply.contains("clearPending()"));
         assertTrue("切换开局要清箭头", apply.contains("arrows.clear()"));
-        assertTrue("切换开局要持久化", apply.contains("saveOpeningModeName("));
+        assertTrue("切换开局后要把新盘面和模式一起持久化",
+                apply.indexOf("persistBoard();") > apply.indexOf("restartOpening()"));
+        String snapshot = methodBodyNoComments(source, "private void persistBoard()");
+        assertTrue("模式与棋盘须在同一快照落盘", snapshot.contains("snapshot.saveOpeningModeName(openingMode.name())")
+                && snapshot.contains("snapshot.saveGomokuCells(") && snapshot.contains("snapshot.saveOpeningState(")
+                && snapshot.indexOf("snapshot.apply();") > snapshot.indexOf("snapshot.saveOpeningState("));
         assertTrue("切换开局要刷新标题", apply.contains("updateTitle()"));
         assertTrue("只有带开局流程的模式才重置盘面",
                 apply.contains("mode.hasOpening()") && apply.contains("restartOpening()"));

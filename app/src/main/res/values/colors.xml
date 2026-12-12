@@ -43,4 +43,12 @@
     <color name="night_ink">#F3FBF8</color>
     <color name="night_accent">#83DFBF</color>
     <color name="night_action">#254C43</color>
+    <color name="day_table">#F1F5F1</color>
+    <color name="day_soft">#DDEFE8</color>
+    <color name="day_accent">#096759</color>
+    <color name="night_table">#11221F</color>
+    <color name="night_card">#1D3530</color>
+    <color name="night_soft">#254C43</color>
+    <color name="day_muted">#49645D</color>
+    <color name="night_muted">#B6D3C9</color>
 </resources>

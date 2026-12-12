@@ -38,7 +38,7 @@ import java.util.concurrent.atomic.AtomicLong;
  * 每个桥只有<b>一条</b>常驻 worker 线程（没有活时它自己退出，下次搜索再起）：
  * 搜索请求排成「只保留最新一条」的队列，串行执行。因此不会出现两条协议流互相污染，
  * 也不需要为每次停止另起回收线程。{@link #search} 只做入队与通知，立即返回；
- * {@link StopToken#stop()} 只置位并写一行停止命令，不等进程退出，绝不阻塞 UI。
+ * {@link StopToken#stop()} 只置位，由工作线程发送停止命令，不等进程退出，绝不阻塞 UI。
  *
  * <h2>轮间同步（过期输出不能窜进下一轮）</h2>
  * 引擎的停止是异步的：停止后还会排出最后一条终局行（Pikafish {@code bestmove}，
@@ -83,7 +83,7 @@ public abstract class AbstractEngineBridge implements EngineBridge {
     private final ArrayDeque<SearchSession> superseded = new ArrayDeque<>();
     private volatile SearchSession active;
     private boolean releaseRequested;
-    private volatile boolean clearCacheRequested;
+    private boolean clearCacheRequested; // guarded by lock
 
     private volatile long idleTimeoutMillis = DEFAULT_IDLE_TIMEOUT_MS;
     private volatile long stopGraceMillis = STOP_GRACE_MS;
@@ -92,7 +92,7 @@ public abstract class AbstractEngineBridge implements EngineBridge {
     /**
      * 一个搜索会话：既是桥的内部状态，也是交给 UI 的 {@link StopToken}。
      *
-     * <p>{@code stop()} 只置位并写一行停止命令，不等待、不起线程。
+     * <p>{@code stop()} 只置位，由工作线程发送停止命令，不等待、不起线程。
      */
     protected final class SearchSession implements StopToken {
         private final long token;
@@ -339,8 +339,8 @@ public abstract class AbstractEngineBridge implements EngineBridge {
      */
     @Override
     public void clearHash() {
-        clearCacheRequested = true;
         synchronized (lock) {
+            clearCacheRequested = true;
             lock.notifyAll();
         }
     }
@@ -365,6 +365,7 @@ public abstract class AbstractEngineBridge implements EngineBridge {
             channelSignature = null;
             // 正在握手的进程同样要能立刻回收，否则退后台时它会活到握手超时
             opening = openingChannel;
+            openingChannel = null;
             activeSession = active;
             if (pending != null) {
                 dropped.add(pending);
@@ -524,9 +525,11 @@ public abstract class AbstractEngineBridge implements EngineBridge {
                 // 避免界面永远停在「分析中」。
                 session.report(null, true, "引擎未给出结果（进程提前结束）");
             }
-            boolean drop = broken || clearCacheRequested;
+            boolean drop;
             synchronized (lock) {
-                clearCacheRequested = false;
+                // A cancelled queued job has no channel: leave an outstanding clear for its successor.
+                drop = broken || clearCacheRequested;
+                if (ch != null) clearCacheRequested = false;
                 if (active == session) {
                     active = null;
                 }
@@ -555,6 +558,7 @@ public abstract class AbstractEngineBridge implements EngineBridge {
         EngineChannel current;
         long generation;
         synchronized (lock) {
+            if (session.isAbandoned() || releaseRequested) return null;
             current = channel;
             boolean forceFresh = clearCacheRequested;
             clearCacheRequested = false;
@@ -578,12 +582,18 @@ public abstract class AbstractEngineBridge implements EngineBridge {
         EngineChannel fresh = new EngineChannel(newProcess());
         synchronized (lock) {
             // 发布之前先登记：shutdown() 要能把这个还在握手的进程直接收掉
+            if (session.isAbandoned() || releaseGeneration != generation || releaseRequested) return null;
             openingChannel = fresh;
         }
         try {
             fresh.open();
+            synchronized (lock) {
+                if (releaseGeneration != generation || releaseRequested) {
+                    throw new IOException("引擎已释放，取消握手");
+                }
+            }
             handshake(fresh, request);
-        } catch (IOException e) {
+        } catch (IOException | RuntimeException e) {
             synchronized (lock) {
                 if (openingChannel == fresh) {
                     openingChannel = null;

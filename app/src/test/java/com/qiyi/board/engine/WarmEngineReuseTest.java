@@ -162,6 +162,32 @@ public class WarmEngineReuseTest {
 
     // —— 用例 ——
 
+    @Test public void closedChannelCannotStartLateAfterBackgroundRelease() throws Exception {
+        EngineChannel channel = new EngineChannel(new EngineProcess(fakeEngine("pikafish"), dir.getRoot(), null));
+        channel.close();
+        try {
+            channel.open();
+            org.junit.Assert.fail("后台释放后不得再拉起已关闭的引擎");
+        } catch (IOException expected) {
+            assertFalse(channel.isAlive());
+            assertEquals(0, processCount());
+        } finally {
+            channel.close();
+        }
+    }
+
+    @Test public void clearHashBetweenRoundsForcesNextRoundToUseANewProcess() throws Exception {
+        PikafishEngine engine = new PikafishEngine(fakeEngine("pikafish"), dir.getRoot(), weight());
+        try {
+            run(engine, xiangqiRequest(91L));
+            engine.clearHash();
+            run(engine, xiangqiRequest(92L));
+            assertEquals(2, processCount());
+        } finally {
+            engine.shutdown();
+        }
+    }
+
     @Test
     public void 连续两轮复用同一进程且不重发清表命令() throws Exception {
         PikafishEngine engine = new PikafishEngine(fakeEngine("pikafish"), dir.getRoot(), weight());

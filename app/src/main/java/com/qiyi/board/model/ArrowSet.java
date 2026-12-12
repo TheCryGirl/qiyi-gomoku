@@ -16,6 +16,8 @@ public final class ArrowSet {
 
     private final List<BoardArrow> arrows = new ArrayList<>();
 
+    private final List<BoardArrow> readOnly = Collections.unmodifiableList(arrows);
+
     /** 监听绘制方；{@code null} 表示无监听。 */
     public interface Listener {
         void onArrowsChanged(ArrowSet set);
@@ -29,15 +31,19 @@ public final class ArrowSet {
 
     /** 覆盖式设置箭头，超出 {@link #MAX_ARROWS} 的部分被忽略。 */
     public void set(List<BoardArrow> newArrows) {
-        arrows.clear();
+        int size = 0;
+        boolean same = true;
         if (newArrows != null) {
             for (BoardArrow a : newArrows) {
-                if (a == null || arrows.size() >= MAX_ARROWS) {
-                    break;
-                }
-                arrows.add(a);
+                if (a == null || size == MAX_ARROWS) break;
+                if (size >= arrows.size() || !a.equals(arrows.get(size))) same = false;
+                size++;
             }
         }
+        if (same && size == arrows.size()) return;
+        List<BoardArrow> next = size == 0 ? Collections.emptyList() : new ArrayList<>(newArrows.subList(0, size));
+        arrows.clear();
+        arrows.addAll(next);
         if (listener != null) {
             listener.onArrowsChanged(this);
         }
@@ -57,6 +63,6 @@ public final class ArrowSet {
 
     /** 只读视图。 */
     public List<BoardArrow> arrows() {
-        return Collections.unmodifiableList(arrows);
+        return readOnly;
     }
 }

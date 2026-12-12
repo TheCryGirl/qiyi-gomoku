@@ -43,6 +43,7 @@ public final class EngineChannel {
     }
 
     private final EngineProcess process;
+    private boolean closed;
     private final BlockingQueue<Line> queue = new LinkedBlockingQueue<>();
 
     /** @param process 尚未启动的引擎进程；构造后必须调用 {@link #open()} */
@@ -54,7 +55,8 @@ public final class EngineChannel {
     }
 
     /** 挂上读行回调并启动进程。失败时抛 {@link IOException}，调用方原样展示原因。 */
-    public void open() throws IOException {
+    public synchronized void open() throws IOException {
+        if (closed) throw new IOException("引擎已释放，取消本次启动");
         process.setLineListener((text, fromStdErr) -> queue.offer(new Line(text, fromStdErr)));
         process.start();
     }
@@ -101,11 +103,16 @@ public final class EngineChannel {
      * 这样引擎能自己收尾；本方法只是兜底。
      */
     public void close() {
+        synchronized (this) {
+            if (closed) return;
+            closed = true;
+        }
         process.stop();
     }
 
     /** 立即强杀（只在收尾兜底时用）。 */
-    public void destroyNow() {
+    public synchronized void destroyNow() {
+        closed = true;
         process.destroyNow();
     }
 }

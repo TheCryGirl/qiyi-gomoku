@@ -401,10 +401,18 @@ public final class PickText {
 
     /** 快览只列实际候选，最终着法与旧 PV 不符时不套用旧胜率。 */
     public static String reviewRows(SearchPick pick, int rows, int cols, Labeler labels) {
-        List<String> lines = new ArrayList<>();
+        return reviewRows(pick, rows, cols, labels, 3);
+    }
+
+    public static String preview(SearchPick pick, int rows, int cols, Labeler labels) {
+        return reviewRows(pick, rows, cols, labels, 1);
+    }
+
+    private static String reviewRows(SearchPick pick, int rows, int cols, Labeler labels, int limit) {
+        List<String> lines = new ArrayList<>(limit);
         if (pick.finalWasNoLegalMove()) return "";
         for (int rank : pick.indices()) {
-            if (lines.size() == 3) break;
+            if (lines.size() == limit) break;
             EngineResult result = pick.candidate(rank);
             if (rank == 1 && pick.hasFinalMove() && !pick.finalMatchesPvFirst()) continue;
             if (result == null || result.principalVariation().isEmpty()) continue;

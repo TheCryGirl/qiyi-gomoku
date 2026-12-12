@@ -61,6 +61,15 @@ public final class BoardView extends View implements BoardGeometry {
     private final Paint arrowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint markPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint hintPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private float dashSize;
+    private android.graphics.DashPathEffect selectionDash;
+    private final Paint.FontMetrics pieceMetrics = new Paint.FontMetrics();
+    private static final String[] LETTERS = "A B C D E F G H I J K L M N O".split(" ");
+    private static final String[] NUMBERS = "1 2 3 4 5 6 7 8 9 10 11 12 13 14 15".split(" ");
+    private final Paint river = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint inner = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint label = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path arrowPath = new Path();
 
     private Board board;
@@ -301,8 +310,12 @@ public final class BoardView extends View implements BoardGeometry {
         markPaint.setColor(COLOR_HIGHLIGHT);
         markPaint.setStrokeWidth(Math.max(2f, cell * 0.08f));
         if (dashed) {
-            markPaint.setPathEffect(new android.graphics.DashPathEffect(
-                    new float[]{cell * 0.16f, cell * 0.12f}, 0f));
+            if (dashSize != cell && cell > 0f) {
+                dashSize = cell;
+                selectionDash = new android.graphics.DashPathEffect(
+                        new float[]{cell * 0.16f, cell * 0.12f}, 0f);
+            }
+            markPaint.setPathEffect(selectionDash);
             markPaint.setStyle(Paint.Style.STROKE);
             canvas.drawCircle(cx, cy, cell * 0.48f, markPaint);
             markPaint.setPathEffect(null);
@@ -413,7 +426,6 @@ public final class BoardView extends View implements BoardGeometry {
         canvas.drawLine(f.centerX(3), f.centerY(7), f.centerX(5), f.centerY(9), linePaint);
         canvas.drawLine(f.centerX(5), f.centerY(7), f.centerX(3), f.centerY(9), linePaint);
         // 河界文字：钉在物理左右两半，不随视角镜像；字形本身不旋转，始终直立
-        Paint river = new Paint(Paint.ANTI_ALIAS_FLAG);
         river.setColor(COLOR_COORD);
         river.setTextAlign(Paint.Align.CENTER);
         river.setTextSize(Math.max(12f, cell * 0.52f));
@@ -428,14 +440,14 @@ public final class BoardView extends View implements BoardGeometry {
         // 列标：贴在物理下边（锚点与视角无关，翻转后不会跑到棋盘顶上）
         float y = f.columnLabelBaselineY();
         for (int c = 0; c < board.cols(); c++) {
-            canvas.drawText(isGomoku ? String.valueOf((char) ('A' + c)) : String.valueOf(c + 1),
+            canvas.drawText(isGomoku ? LETTERS[c] : NUMBERS[c],
                     f.centerX(c), y, coordPaint);
         }
         // 行标：贴在物理左边，右对齐；数字随行号镜像
         left.set(coordPaint);
         left.setTextAlign(Paint.Align.RIGHT);
         for (int r = 0; r < board.rows(); r++) {
-            canvas.drawText(isGomoku ? String.valueOf(r + 1) : String.valueOf(r),
+            canvas.drawText(isGomoku ? NUMBERS[r] : String.valueOf(r),
                     f.rowLabelRightX(),
                     f.centerY(r) + coordPaint.getTextSize() * 0.35f, left);
         }
@@ -451,6 +463,8 @@ public final class BoardView extends View implements BoardGeometry {
         float radius = cell * (board.kind() == BoardKind.GOMOKU ? 0.44f : 0.43f);
         boolean isGomoku = board.kind() == BoardKind.GOMOKU;
         pieceTextPaint.setTextSize(radius * 1.15f);
+        pieceTextPaint.getFontMetrics(pieceMetrics);
+        float baselineOffset = (pieceMetrics.ascent + pieceMetrics.descent) / 2f;
         if (isGomoku && radius > 0 && radius != stoneRadius) {
             stoneRadius = radius;
             blackStone = stoneGradient(radius, 0xFF515459, 0xFF121418);
@@ -484,15 +498,13 @@ public final class BoardView extends View implements BoardGeometry {
                         ? COLOR_BLACK_PIECE : COLOR_RED_PIECE);
                 canvas.drawCircle(cx, cy, radius, piecePaint);
 
-                Paint inner = new Paint(Paint.ANTI_ALIAS_FLAG);
                 inner.setStyle(Paint.Style.STROKE);
                 inner.setStrokeWidth(Math.max(1.2f, cell * 0.035f));
                 inner.setColor(COLOR_BOARD_BG);
                 canvas.drawCircle(cx, cy, radius * 0.82f, inner);
 
                 pieceTextPaint.setColor(COLOR_BOARD_BG);
-                Paint.FontMetrics fm = pieceTextPaint.getFontMetrics();
-                float baseline = cy - (fm.ascent + fm.descent) / 2f;
+                float baseline = cy - baselineOffset;
                 canvas.drawText(p.displayName(), cx, baseline, pieceTextPaint);
             }
         }
@@ -544,13 +556,11 @@ public final class BoardView extends View implements BoardGeometry {
             arrowPath.lineTo(endX - ux * head - uy * head * 0.5f,
                     endY - uy * head + ux * head * 0.5f);
             arrowPath.close();
-            Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
             fill.setStyle(Paint.Style.FILL);
             fill.setColor(arrowPaint.getColor());
             canvas.drawPath(arrowPath, fill);
 
             if (a.label() != null && !a.label().isEmpty()) {
-                Paint label = new Paint(Paint.ANTI_ALIAS_FLAG);
                 label.setColor(arrowPaint.getColor());
                 label.setTextAlign(Paint.Align.CENTER);
                 label.setTextSize(Math.max(11f, cell * 0.42f));

@@ -18,12 +18,12 @@
     <string name="settings_title">设置</string>
     <string name="action_undo">撤销</string>
     <string name="action_setup">摆棋</string>
-    <string name="action_setup_hide">收起</string>
+    <string name="action_setup_hide">回到对局</string>
     <string name="action_analyze">开始分析</string>
     <string name="action_stop">停止</string>
     <string name="action_switch_side">切换轮次</string>
-    <string name="collapse">收起</string>
-    <string name="expand">分析详情 ›</string>
+    <string name="collapse">返回对局</string>
+    <string name="expand">深度复盘</string>
 
     <string name="kind_gomoku">五子棋 15×15（无禁手）</string>
     <string name="kind_xiangqi">象棋 9×10</string>
@@ -39,4 +39,14 @@
     <string name="night">夜间</string>
     <string name="day">日间</string>
     <string name="follow">连续分析</string>
+    <string name="budget_time">%1$d 毫秒</string>
+    <string name="budget_depth">深度 %1$d</string>
+    <string name="budget_summary">设定：%1$s　·　%2$d 候选　·　%3$d 线程</string>
+    <string name="search_activity">引擎正在分析</string>
+    <string name="board_accessibility">棋盘，可点击交叉点操作</string>
+    <string name="follow_error">%1$s\n\n点「开始分析」可以手动再算一轮。</string>
+    <string name="search_error">原因：%1$s\n\n可重试分析；如持续失败，请核对设备架构和引擎资源。</string>
+    <string name="engine_title">Rapfi</string>
+    <string name="depth_header">Rapfi　·　深度 %1$s</string>
+    <string name="opening_label">%1$s　▾</string>
 </resources>
