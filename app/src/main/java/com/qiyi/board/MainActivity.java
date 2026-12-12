@@ -659,21 +659,17 @@ public class MainActivity extends AppCompatActivity implements BoardView.OnBoard
             case T_SWAP5:
             case SO_SWAP1:
             case SO_SWAP2:
-                new AlertDialog.Builder(this)
-                        .setTitle("交换")
+                forcedOpeningDialog("交换")
                         .setMessage("对方是否与当前执色方交换棋色？交换只记录执色，不改盘面与轮次。")
-                        .setCancelable(false)
                         .setPositiveButton("交换", (d, w) -> afterOpeningChoice(openingFlow.swap()))
                         .setNegativeButton("不交换", (d, w) ->
                                 afterOpeningChoice(openingFlow.declineSwap()))
                         .show();
                 break;
             case T_CHOOSE_FIFTH:
-                new AlertDialog.Builder(this)
-                        .setTitle("塔拉山口-10：第 5 手")
+                forcedOpeningDialog("塔拉山口-10：第 5 手")
                         .setMessage("单打：黑方在 9×9 内放一个第 5 手，之后还可交换一次。\n"
                                 + "十打：黑方连放 10 个候选打点，白方保留 1 个，其余移除。")
-                        .setCancelable(false)
                         .setPositiveButton("单打（9×9）", (d, w) ->
                                 afterOpeningChoice(openingFlow.chooseSingleFifth()))
                         .setNegativeButton("十打（10 个打点）", (d, w) ->
@@ -681,9 +677,7 @@ public class MainActivity extends AppCompatActivity implements BoardView.OnBoard
                         .show();
                 break;
             case SO_DECLARE:
-                new AlertDialog.Builder(this)
-                        .setTitle("索索夫-8：声明打点数")
-                        .setCancelable(false)
+                forcedOpeningDialog("索索夫-8：声明打点数")
                         .setItems(new String[]{"1", "2", "3", "4", "5", "6", "7", "8"},
                                 (d, which) ->
                                         afterOpeningChoice(openingFlow.declareFifthCount(which + 1)))
@@ -701,24 +695,43 @@ public class MainActivity extends AppCompatActivity implements BoardView.OnBoard
         }
     }
 
+    /**
+     * 强制决定弹窗（交换、选色、声明、单打/十打）的统一入口。
+     *
+     * <p>这些阶段必须做选择才能继续，所以弹窗始终不可取消：没有开局撤销栈时（例如从存档恢复
+     * 到交换阶段）不能靠返回键或空白处点掉弹窗逃过必选，否则界面停在按钮阶段、落子又全被拒绝。
+     * 有撤销栈时额外给一条「继续撤销」，回退一步开局后按上一阶段重新显示棋盘或选择弹窗。
+     * Swap2 选色另由 {@link #showSwap2ColorChoice(boolean)} 保留「返回棋盘分析」这条可重新
+     * 打开的出口，它只用于先分析、不能落子。
+     */
+    private AlertDialog.Builder forcedOpeningDialog(String title) {
+        AlertDialog.Builder builder = new AlertDialog.Builder(this).setTitle(title).setCancelable(false);
+        if (openingFlow.hasOpeningUndo()) {
+            builder.setNeutralButton("继续撤销", (d, w) -> onUndo());
+        }
+        return builder;
+    }
+
     private void showSwap2ColorChoice(boolean firstPlayer) {
         String[] options = firstPlayer ? new String[]{"执黑", "执白"}
                 : new String[]{"执黑", "执白", "追加两子"};
-        new AlertDialog.Builder(this)
-                .setTitle(firstPlayer ? "Swap2：先手选择" : "Swap2：后手选择")
-                .setItems(options, (d, which) -> {
-                    if (which == 0) {
-                        afterOpeningChoice(firstPlayer ? openingFlow.chooseFirstBlack()
-                                : openingFlow.chooseBlack());
-                    } else if (which == 1) {
-                        afterOpeningChoice(firstPlayer ? openingFlow.chooseFirstWhite()
-                                : openingFlow.chooseWhite());
-                    } else {
-                        afterOpeningChoice(openingFlow.chooseAddTwo());
-                    }
-                })
-                .setNegativeButton("返回棋盘分析", null)
-                .show();
+        AlertDialog.Builder builder = forcedOpeningDialog(
+                firstPlayer ? "Swap2：先手选择" : "Swap2：后手选择");
+        builder.setItems(options, (d, which) -> {
+            if (which == 0) {
+                afterOpeningChoice(firstPlayer ? openingFlow.chooseFirstBlack()
+                        : openingFlow.chooseBlack());
+            } else if (which == 1) {
+                afterOpeningChoice(firstPlayer ? openingFlow.chooseFirstWhite()
+                        : openingFlow.chooseWhite());
+            } else {
+                afterOpeningChoice(openingFlow.chooseAddTwo());
+            }
+        });
+        // 选色阶段可以先回棋盘分析：状态行「点此选择执色」随时能把弹窗重新打开，走子仍会被
+        // 开局流程拒绝，所以这条退出路径不会越过必选；无撤销栈时只隐藏「继续撤销」。
+        builder.setNegativeButton("返回棋盘分析", null);
+        builder.show();
     }
 
     private void afterOpeningChoice(OpeningFlow.Result result) {

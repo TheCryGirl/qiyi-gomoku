@@ -118,7 +118,8 @@ public final class GomokuPlacement {
         }
         if (hasPending() && pendingRow == row && pendingCol == col) {
             // 第二下确认：终局后不再落子；仅在确认时检查禁手
-            if (board.playMode() == PlayMode.RULE_BASED && alreadyWon()) {
+            if (board.playMode() == PlayMode.RULE_BASED && board.hasFiveInARow()) {
+                // 终局判定与棋盘同一口径：无禁手含长连，有禁手黑棋恰好五连、白棋五连及以上
                 clearPending();
                 return new Result(Result.Kind.IGNORED, row, col);
             }
@@ -180,73 +181,5 @@ public final class GomokuPlacement {
     /** 下一手将要落的棋子颜色，供界面提示与高亮使用。 */
     public Piece nextPiece() {
         return pieceForSideToMove();
-    }
-
-    /** 规则对局里已经出现胜负（恰五；有禁手时白方长连也算）。 */
-    private boolean alreadyWon() {
-        boolean exact = hasRun(Piece.Kind.BLACK, true) || hasRun(Piece.Kind.WHITE, true);
-        if (exact) {
-            return true;
-        }
-        return board.rule() == GomokuRule.RENJU && longest(Piece.Kind.WHITE) >= 6;
-    }
-
-    private int longest(Piece.Kind kind) {
-        int best = 0;
-        int[][] dirs = {{0, 1}, {1, 0}, {1, 1}, {1, -1}};
-        for (int r = 0; r < board.rows(); r++) {
-            for (int c = 0; c < board.cols(); c++) {
-                for (int[] d : dirs) {
-                    int count = runFrom(kind, r, c, d[0], d[1]);
-                    if (count > best) {
-                        best = count;
-                    }
-                }
-            }
-        }
-        return best;
-    }
-
-    private int runFrom(Piece.Kind kind, int row, int col, int dr, int dc) {
-        int pr = row - dr;
-        int pc = col - dc;
-        if (inside(pr, pc)) {
-            Piece prev = board.get(pr, pc);
-            if (prev != null && prev.kind() == kind) {
-                return 0;
-            }
-        }
-        int count = 0;
-        int rr = row;
-        int cc = col;
-        while (inside(rr, cc)) {
-            Piece p = board.get(rr, cc);
-            if (p == null || p.kind() != kind) {
-                break;
-            }
-            count++;
-            rr += dr;
-            cc += dc;
-        }
-        return count;
-    }
-
-    private boolean hasRun(Piece.Kind kind, boolean exactFive) {
-        int[][] dirs = {{0, 1}, {1, 0}, {1, 1}, {1, -1}};
-        for (int r = 0; r < board.rows(); r++) {
-            for (int c = 0; c < board.cols(); c++) {
-                for (int[] d : dirs) {
-                    int count = runFrom(kind, r, c, d[0], d[1]);
-                    if (exactFive ? count == 5 : count >= 5) {
-                        return true;
-                    }
-                }
-            }
-        }
-        return false;
-    }
-
-    private boolean inside(int row, int col) {
-        return row >= 0 && row < board.rows() && col >= 0 && col < board.cols();
     }
 }

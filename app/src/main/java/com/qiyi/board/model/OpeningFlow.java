@@ -80,7 +80,10 @@ import java.util.List;
  *       保留的那一颗仍是黑子；</li>
  *   <li>RIF 白 4 由正式落子路径完成，本类核验落子记录与底盘后同步状态
  *       （白 4 确认后进入 {@link Phase#FIFTH_PLACE}），因此界面按「先问 {@code isOpening()}
- *       再决定是否调 {@code tap}」的顺序使用即可。</li>
+ *       再决定是否调 {@code tap}」的顺序使用即可；</li>
+ *   <li>恢复存档时除阶段、计数与轮次外还校验开局可达性：固定手（黑 1 天元、白 2 3×3、
+ *       黑 3 5×5，塔拉山口续到白 4 7×7、黑 5 9×9）必须落在对应范围内，否则拒绝导入并
+ *       保留现场；Swap2、自由对局与已结束的普通局面不按开局范围校验。</li>
  * </ul>
  *
  * <h2>开局撤销</h2>
@@ -257,6 +260,12 @@ public final class OpeningFlow {
     /** 索索夫-8 可声明的打点数下限/上限。 */
     private static final int SOOSORV_MIN_OFFERS = 1;
     private static final int SOOSORV_MAX_OFFERS = 8;
+
+    /** 比赛开局固定前几手的颜色与范围：{0=黑、1=白, 距天元半径}。黑 1 天元、白 2 3×3、黑 3 5×5。 */
+    private static final int[][] RIF_SEQUENCE = {{0, 0}, {1, 1}, {0, 2}};
+
+    /** 塔拉山口-10 继续固定白 4 落 7×7、黑 5 落 9×9。 */
+    private static final int[][] TARAGUCHI_SEQUENCE = {{0, 0}, {1, 1}, {0, 2}, {1, 3}, {0, 4}};
 
     /** 两个打点互为棋盘对称时的拒绝原因。 */
     private static final String SYMMETRIC_REASON = "两个打点不能对称（旋转或镜像后重合）";
@@ -463,7 +472,76 @@ public final class OpeningFlow {
             Piece piece = board.get(r, c);
             if (piece != null && piece.kind() == Piece.Kind.BLACK) black++;
         }
-        return black == (stones + 1) / 2;
+        return black == (stones + 1) / 2 && openingReachable(stones);
+    }
+
+    /**
+     * 导入的开局状态是否与盘面棋子相容。
+     *
+     * <p>比赛开局的固定手有指定颜色与范围（黑 1 天元、白 2 3×3、黑 3 5×5，塔拉山口再往后是
+     * 白 4 7×7、黑 5 9×9），而存档里只有棋子、没有摆子顺序。因此按「同色棋子能否被这些落点
+     * 容纳」判断：范围是逐级放大的包含关系，第 i 个要求（由近到远）至少要有 i 颗该色子落在
+     * 其中。多出来的自由手（如 RIF 白 4）不受约束。
+     *
+     * <p>只约束开局阶段本身：Swap2 摆子不限位置，自由对局没有约束，已结束的普通局面在
+     * {@link #validStage} 里提前放行，历史存档因此仍能恢复。
+     */
+    private boolean openingReachable(int stones) {
+        int[][] sequence = openingSequence();
+        if (sequence == null || stones <= 0) {
+            return true;
+        }
+        int required = Math.min(stones, sequence.length);
+        int[] blackRadii = new int[required];
+        int[] whiteRadii = new int[required];
+        int blackSlots = 0;
+        int whiteSlots = 0;
+        for (int i = 0; i < required; i++) {
+            if (sequence[i][0] == 0) {
+                blackRadii[blackSlots++] = sequence[i][1];
+            } else {
+                whiteRadii[whiteSlots++] = sequence[i][1];
+            }
+        }
+        return accommodates(Piece.Kind.BLACK, blackRadii, blackSlots)
+                && accommodates(Piece.Kind.WHITE, whiteRadii, whiteSlots);
+    }
+
+    /** 同色棋子逐级满足范围要求：第 i 个要求至少要有 i+1 颗该色子落在范围内。 */
+    private boolean accommodates(Piece.Kind color, int[] radii, int count) {
+        for (int i = 0; i < count; i++) {
+            if (stonesWithin(color, radii[i]) < i + 1) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private int stonesWithin(Piece.Kind color, int radius) {
+        int count = 0;
+        for (int r = CENTER - radius; r <= CENTER + radius; r++) {
+            for (int c = CENTER - radius; c <= CENTER + radius; c++) {
+                if (!inside(r, c)) {
+                    continue;
+                }
+                Piece piece = board.get(r, c);
+                if (piece != null && piece.kind() == color) {
+                    count++;
+                }
+            }
+        }
+        return count;
+    }
+
+    /** 该模式固定开局的落子顺序与范围；Swap2 与自由对局不限制位置。 */
+    private int[][] openingSequence() {
+        if (mode == OpeningMode.RIF_THREE_SWAP_FIVE_TWO || mode == OpeningMode.SOOSORV_8) {
+            return RIF_SEQUENCE;
+        }
+        if (mode == OpeningMode.TARAGUCHI_10) {
+            return TARAGUCHI_SEQUENCE;
+        }
+        return null;
     }
 
     /** 是否仍处于比赛开局阶段；{@code false} 时落子交回 {@link GomokuPlacement}。 */

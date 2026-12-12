@@ -110,6 +110,114 @@ public class OpeningFlowTest {
         assertFalse(f.recoverLegacyRif("FIFTH_REMOVE|2|0|1|1|0|0|"));
     }
 
+    /** 直接按棋子与轮次造盘面再建开局流；用于验证导入时的开局可达性。 */
+    private OpeningFlow flowFromBoard(OpeningMode mode, Piece.Kind side, int[]... stones) {
+        board = new GomokuBoard();
+        board.reset();
+        for (int[] stone : stones) {
+            board.set(stone[0], stone[1], stone[2] == 0 ? black : white);
+        }
+        board.setSideToMove(side);
+        board.clearHistory();
+        return new OpeningFlow(board, mode);
+    }
+
+    /** 合法开局的存档仍要能恢复：黑 1 天元、白 2 3×3、黑 3 5×5。 */
+    @Test public void rifOpeningImportAcceptsLegalAppearance() {
+        OpeningFlow f = flowFromBoard(OpeningMode.RIF_THREE_SWAP_FIVE_TWO, Piece.Kind.WHITE,
+                new int[]{7, 7, 0});
+        assertTrue(f.importState("OPENING|1|0|0|0|0|0|"));
+        assertEquals(OpeningFlow.Phase.OPENING, f.phase());
+
+        f = flowFromBoard(OpeningMode.RIF_THREE_SWAP_FIVE_TWO, Piece.Kind.BLACK,
+                new int[]{7, 7, 0}, new int[]{6, 6, 1});
+        assertTrue(f.importState("OPENING|2|0|0|0|0|0|"));
+
+        f = flowFromBoard(OpeningMode.RIF_THREE_SWAP_FIVE_TWO, Piece.Kind.WHITE,
+                new int[]{7, 7, 0}, new int[]{8, 8, 1}, new int[]{5, 9, 0});
+        assertTrue("三子齐了就是三手交换阶段", f.importState("SWAP3|0|0|0|0|0|0|"));
+        assertEquals(OpeningFlow.Phase.SWAP3, f.phase());
+    }
+
+    /** 黑 1 不在天元、白 2 出 3×3、黑 3 出 5×5 都不是可达的开局盘面。 */
+    @Test public void rifOpeningImportRejectsStonesOutsideTheirAreas() {
+        OpeningFlow f = flowFromBoard(OpeningMode.RIF_THREE_SWAP_FIVE_TWO, Piece.Kind.WHITE,
+                new int[]{0, 0, 0});
+        assertFalse("RIF 首手必须天元", f.importState("OPENING|1|0|0|0|0|0|"));
+        assertEquals("失败导入不改阶段", OpeningFlow.Phase.NORMAL, f.phase());
+        assertFalse(f.hasOpeningUndo());
+
+        f = flowFromBoard(OpeningMode.RIF_THREE_SWAP_FIVE_TWO, Piece.Kind.BLACK,
+                new int[]{7, 7, 0}, new int[]{0, 0, 1});
+        assertFalse("白 2 必须落在 3×3 内", f.importState("OPENING|2|0|0|0|0|0|"));
+
+        f = flowFromBoard(OpeningMode.RIF_THREE_SWAP_FIVE_TWO, Piece.Kind.WHITE,
+                new int[]{7, 7, 0}, new int[]{6, 6, 1}, new int[]{0, 1, 0});
+        assertFalse("黑 3 必须落在 5×5 内（三手交换存档）", f.importState("SWAP3|0|0|0|0|0|0|"));
+    }
+
+    /** 交换记录与白四待落阶段同样按开局几何校验，且失败不污染现场与撤销栈。 */
+    @Test public void rifGeometryImportFailureKeepsLiveStateAndUndo() {
+        OpeningFlow f = rifAtSwap3();
+        board.set(7, 7, null);
+        board.set(0, 0, black);
+        board.clearHistory();
+        String before = f.exportState();
+        assertFalse(f.importState("SWAP3|0|0|0|0|0|0|"));
+        assertEquals("失败导入不污染现场", before, f.exportState());
+        assertTrue("失败导入不清开局撤销栈", f.hasOpeningUndo());
+        assertTrue(f.undo());
+        assertEquals(black, board.get(7, 7));
+
+        f = flowFromBoard(OpeningMode.RIF_THREE_SWAP_FIVE_TWO, Piece.Kind.WHITE,
+                new int[]{7, 7, 0}, new int[]{6, 6, 1}, new int[]{5, 5, 0});
+        assertTrue("白四待落的三子开局可恢复", f.importState("NORMAL|0|0|1|0|1|0|"));
+        assertTrue(f.openingInProgress());
+
+        f = flowFromBoard(OpeningMode.RIF_THREE_SWAP_FIVE_TWO, Piece.Kind.WHITE,
+                new int[]{0, 0, 0}, new int[]{6, 6, 1}, new int[]{5, 5, 0});
+        assertFalse("黑 1 不在天元不能当作白四待落", f.importState("NORMAL|0|0|1|0|1|0|"));
+    }
+
+    /** 单打第 5 手与十打阶段：塔拉山口前四手同样要落在 7×7 以内。 */
+    @Test public void taraguchiFifthImportNeedsLegalOpeningStones() {
+        OpeningFlow f = flowFromBoard(OpeningMode.TARAGUCHI_10, Piece.Kind.BLACK,
+                new int[]{7, 7, 0}, new int[]{6, 6, 1}, new int[]{5, 5, 0}, new int[]{4, 4, 1});
+        assertTrue("四子合法可恢复单打第 5 手", f.importState("T_FIFTH_ONE|0|0|1|0|0|0|"));
+
+        f = flowFromBoard(OpeningMode.TARAGUCHI_10, Piece.Kind.BLACK,
+                new int[]{7, 7, 0}, new int[]{6, 6, 1}, new int[]{5, 5, 0}, new int[]{0, 0, 1});
+        assertFalse("白 4 不在 7×7 内不算单打阶段", f.importState("T_FIFTH_ONE|0|0|1|0|0|0|"));
+
+        f = flowFromBoard(OpeningMode.TARAGUCHI_10, Piece.Kind.BLACK,
+                new int[]{7, 7, 0}, new int[]{6, 6, 1}, new int[]{5, 5, 0}, new int[]{4, 4, 1});
+        assertTrue("四子合法可恢复十打", f.importState("T_TEN_PLACE|0|0|1|0|0|0|"));
+
+        f = flowFromBoard(OpeningMode.TARAGUCHI_10, Piece.Kind.WHITE,
+                new int[]{7, 7, 0}, new int[]{6, 6, 1}, new int[]{5, 5, 0}, new int[]{4, 4, 1},
+                new int[]{3, 3, 0});
+        assertTrue("黑 5 在 9×9 内可恢复第 5 手后的交换",
+                f.importState("T_SWAP5|0|0|0|0|0|0|"));
+
+        f = flowFromBoard(OpeningMode.TARAGUCHI_10, Piece.Kind.WHITE,
+                new int[]{7, 7, 0}, new int[]{6, 6, 1}, new int[]{5, 5, 0}, new int[]{4, 4, 1},
+                new int[]{0, 0, 0});
+        assertFalse("黑 5 不在 9×9 内", f.importState("T_SWAP5|0|0|0|0|0|0|"));
+    }
+
+    /** 其它开局照旧可恢复：Swap2 不限位置，索索夫 26 开局按天元与 3×3、5×5。 */
+    @Test public void swap2AndSoosorvImportsStayLegal() {
+        OpeningFlow f = flowFromBoard(OpeningMode.SWAP2, Piece.Kind.BLACK,
+                new int[]{0, 0, 0}, new int[]{14, 14, 1});
+        assertTrue("Swap2 摆子不限位置", f.importState("PLACE_THREE|2|0|0|0|0|0|"));
+        assertEquals(OpeningFlow.Phase.PLACE_THREE, f.phase());
+
+        f = flowFromBoard(OpeningMode.SOOSORV_8, Piece.Kind.WHITE,
+                new int[]{7, 7, 0}, new int[]{6, 6, 1}, new int[]{5, 5, 0});
+        assertTrue(f.importState("SO_SWAP1|0|0|0|0|0|0|"));
+        assertEquals(OpeningFlow.Phase.SO_SWAP1, f.phase());
+    }
+
     @Test public void setupResetReturnsToRulePlayAndCanConfirmRifFourth() {
         OpeningFlow f = rifAtFifthPlace();
         assertTrue(f.tap(1, 2).ok());

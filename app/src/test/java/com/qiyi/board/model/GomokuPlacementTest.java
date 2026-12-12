@@ -200,4 +200,64 @@ public class GomokuPlacementTest {
         placement.clearPending();
         assertFalse(placement.hasPending());
     }
+
+    /**
+     * 终局判定必须与棋盘同一口径：黑白两色在 4、5、6、8、9 位补上缺口 7 之后是六连，
+     * 无禁手规则下六连同样算赢。旧实现只认「恰好五连」，补缺口后漏判终局。
+     */
+    @Test
+    public void 补缺口成六连即终局且不可再落子() {
+        for (Piece piece : new Piece[]{black, white}) {
+            setUp();
+            for (int col : new int[]{4, 5, 6, 8, 9}) {
+                board.set(7, col, piece);
+            }
+            board.clearHistory();
+            board.setSideToMove(piece.kind());
+            board.clearHistory();
+
+            placement.tap(7, 7, piece);
+            assertEquals(GomokuPlacement.Result.Kind.PLACED, placement.tap(7, 7, piece).kind());
+            assertEquals(piece, board.get(7, 7));
+            assertTrue("补上 7 之后应连成五子（六连也算）", board.hasFiveInARow());
+
+            // 终局后二击空点不能再落子：只得到 IGNORED，盘面与轮次都不变
+            Piece.Kind side = board.sideToMove();
+            placement.tap(0, 0, null);
+            GomokuPlacement.Result blocked = placement.tap(0, 0, null);
+            assertEquals(GomokuPlacement.Result.Kind.IGNORED, blocked.kind());
+            assertFalse(blocked.boardChanged());
+            assertNull("终局后不能再落子", board.get(0, 0));
+            assertEquals(side, board.sideToMove());
+            assertFalse(placement.hasPending());
+
+            // 撤销可以继续：撤掉胜着后回到未终局，仍能正常落子
+            board.undo();
+            assertNull(board.get(7, 7));
+            assertFalse(board.hasFiveInARow());
+            placement.tap(0, 0, null);
+            assertEquals(GomokuPlacement.Result.Kind.PLACED, placement.tap(0, 0, null).kind());
+            assertEquals(piece.kind(), board.get(0, 0).kind());
+        }
+    }
+
+    /** 连珠黑棋长连禁手、白棋无禁手；白棋六连同样直接终局。 */
+    @Test
+    public void 连珠白方六连即终局() {
+        board.setRule(GomokuRule.RENJU);
+        for (int col : new int[]{4, 5, 6, 8, 9}) {
+            board.set(7, col, white);
+        }
+        board.clearHistory();
+        board.setSideToMove(Piece.Kind.WHITE);
+        board.clearHistory();
+
+        placement.tap(7, 7, white);
+        assertEquals(GomokuPlacement.Result.Kind.PLACED, placement.tap(7, 7, white).kind());
+        assertTrue("白方无禁手，六连也算连五", board.hasFiveInARow());
+
+        placement.tap(0, 0, null);
+        assertEquals(GomokuPlacement.Result.Kind.IGNORED, placement.tap(0, 0, null).kind());
+        assertNull(board.get(0, 0));
+    }
 }
