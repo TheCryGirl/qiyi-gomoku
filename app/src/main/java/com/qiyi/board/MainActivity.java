@@ -91,6 +91,7 @@ public class MainActivity extends AppCompatActivity implements BoardView.OnBoard
     private TextView summary, preview;
     private android.widget.ProgressBar winRate;
     private boolean dark;
+    private boolean protectArchive;
     private Button analyzeXiangqiButton;
     private Button analyzeGomokuButton;
     private Button stopXiangqiButton;
@@ -416,10 +417,21 @@ public class MainActivity extends AppCompatActivity implements BoardView.OnBoard
         openingMode = openingModeFromName(store.openingModeName(), ruleFromName(store.gomokuRuleName()));
         gomoku.setRule(openingMode.isRenju() ? GomokuRule.RENJU : GomokuRule.FREESTYLE);
         openingFlow = new OpeningFlow(gomoku, openingMode);
-        openingFlow.importState(store.openingState());
+        String archived = store.openingState();
+        if (!TextUtils.isEmpty(archived) && !openingFlow.importState(archived)) {
+            if (openingFlow.recoverLegacyRif(archived)) {
+                toast("旧版未保存打点坐标，已保留交换决定，请重新打点");
+            } else {
+                protectArchive = true;
+                new AlertDialog.Builder(this).setTitle("开局存档异常")
+                        .setMessage("已保留原档。当前仅按盘面查看，暂不自动保存。若要用当前局面替换原档，请在设置中确认。")
+                        .setPositiveButton("知道了", null).show();
+            }
+        }
         // 对局模式恢复
         xiangqi.setPlayMode(playModeFromName(store.xiangqiPlayModeName()));
-        gomoku.setPlayMode(playModeFromName(store.gomokuPlayModeName()));
+        gomoku.setPlayMode(openingFlow.openingInProgress() ? PlayMode.RULE_BASED
+                : playModeFromName(store.gomokuPlayModeName()));
         kindGroup.check(currentKind == BoardKind.XIANGQI ? R.id.radio_xiangqi : R.id.radio_gomoku);
     }
 
@@ -498,6 +510,7 @@ public class MainActivity extends AppCompatActivity implements BoardView.OnBoard
     }
 
     private void persistBoard() {
+        if (protectArchive) return;
         store.saveBoardKind(currentKind.name());
         if (currentKind == BoardKind.XIANGQI) {
             store.saveXiangqiFen(Fen.encode(xiangqi));
@@ -578,8 +591,10 @@ public class MainActivity extends AppCompatActivity implements BoardView.OnBoard
         arrows.clear();
         openingMode = mode;
         gomoku.setRule(mode.isRenju() ? GomokuRule.RENJU : GomokuRule.FREESTYLE);
-        store.saveOpeningModeName(mode.name());
-        store.saveGomokuRuleName(gomoku.rule().name());
+        if (!protectArchive) {
+            store.saveOpeningModeName(mode.name());
+            store.saveGomokuRuleName(gomoku.rule().name());
+        }
         // 规则变了，引擎的配置（禁手/规则）也随之变化：放掉常驻会话，下一轮按新规则冷启动
         shutdownEngine(BoardKind.GOMOKU);
         if (mode.hasOpening()) {
@@ -738,7 +753,7 @@ public class MainActivity extends AppCompatActivity implements BoardView.OnBoard
             gomokuPlacement.clearPending();
             arrows.clear();
             gomoku.setPlayMode(mode);
-            store.saveGomokuPlayModeName(mode.name());
+            if (!protectArchive) store.saveGomokuPlayModeName(mode.name());
             toast("五子棋已切换模式：" + mode.label());
         }
         if (mode == PlayMode.RULE_BASED) setPaletteExpanded(false);
@@ -834,7 +849,7 @@ public class MainActivity extends AppCompatActivity implements BoardView.OnBoard
 
     /** 「摆子」：展开素材栏并进入自由摆棋；再点收起，回到规则对局。 */
     private void togglePalette() {
-        if (openingFlow.isOpening()) {
+        if (openingFlow.openingInProgress()) {
             toast("请先完成开局，再进入摆棋");
             return;
         }
@@ -1275,10 +1290,6 @@ public class MainActivity extends AppCompatActivity implements BoardView.OnBoard
      */
     private void onBoardChanged(@Nullable String appliedMove) {
         String legalMove = consumeAppliedMove(appliedMove);
-        if (legalMove != null && currentKind == BoardKind.GOMOKU && !openingFlow.isOpening()) {
-            // 开局真正结束后落下的下一手：开局快照不再参与撤销
-            openingFlow.discardOpeningHistory();
-        }
         stopRunningSearch();
         arrows.clear();
         syncPositionHighlights();
@@ -1306,7 +1317,7 @@ public class MainActivity extends AppCompatActivity implements BoardView.OnBoard
 
     private void onUndo() {
         if (currentKind == BoardKind.GOMOKU
-                && (openingFlow.isOpening() || openingFlow.hasOpeningUndo())) {
+                && (openingFlow.openingInProgress() || openingFlow.hasOpeningUndo())) {
             if (!openingFlow.undo()) {
                 toast("没有可撤销的开局操作");
                 return;
@@ -1315,6 +1326,10 @@ public class MainActivity extends AppCompatActivity implements BoardView.OnBoard
             follow.abort();
             updateFollowControls();
             arrows.clear();
+            if (openingFlow.openingInProgress() && !isRuleBased()) {
+                gomoku.setPlayMode(PlayMode.RULE_BASED);
+                setPaletteExpanded(false);
+            }
             clearBoardSelection();
             syncPositionHighlights();
             persistBoard();
@@ -1377,7 +1392,7 @@ public class MainActivity extends AppCompatActivity implements BoardView.OnBoard
     }
 
     private boolean allowBoardEditing() {
-        if (currentKind == BoardKind.GOMOKU && openingFlow.isOpening()) {
+        if (currentKind == BoardKind.GOMOKU && openingFlow.openingInProgress()) {
             toast("开局阶段不能摆棋或擦除；请在设置里重新开局");
             return false;
         }
@@ -1432,7 +1447,7 @@ public class MainActivity extends AppCompatActivity implements BoardView.OnBoard
         boolean canChooseColor = isSwap2ColorChoice();
         statusText.setClickable(canChooseColor);
         statusText.setFocusable(canChooseColor);
-        if (currentKind == BoardKind.GOMOKU && openingFlow.isOpening()) {
+        if (currentKind == BoardKind.GOMOKU && openingFlow.openingInProgress()) {
             statusText.setText(canChooseColor ? "点此选择执色，也可先分析棋盘" : openingFlow.statusText());
             return;
         }
@@ -1976,7 +1991,7 @@ public class MainActivity extends AppCompatActivity implements BoardView.OnBoard
         stopFollowButton.setOnClickListener(v -> {
             if (follow.active()) {
                 onStopFollow();
-            } else if (!isRuleBased() || openingFlow.isOpening()) {
+            } else if (!isRuleBased() || openingFlow.openingInProgress()) {
                 toast("连续分析仅用于正式对局，当前可单次分析");
             } else {
                 startSearch(true, true);
@@ -2161,6 +2176,19 @@ public class MainActivity extends AppCompatActivity implements BoardView.OnBoard
         // 显式深木底：所有动态视图的文字色都按这个底色选，不依赖系统对话框是深是浅
         container.setBackgroundColor(getResources().getColor(R.color.panel_bg, getTheme()));
 
+        if (protectArchive) {
+            Button replace = settingsButton("用当前局面替换异常存档");
+            replace.setOnClickListener(v -> new AlertDialog.Builder(this)
+                    .setTitle("确认替换异常存档？")
+                    .setMessage("这将覆盖原来的开局记录，并恢复自动保存。")
+                    .setNegativeButton("取消", null)
+                    .setPositiveButton("替换", (d, w) -> {
+                        protectArchive = false;
+                        persistBoard();
+                        dismissDialog();
+                    }).show());
+            container.addView(replace, fullWidth());
+        }
         Button themeButton = settingsButton(dark ? "切换到日间" : "切换到夜间");
         themeButton.setOnClickListener(v -> {
             toggleTheme();

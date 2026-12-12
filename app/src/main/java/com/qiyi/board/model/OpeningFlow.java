@@ -78,17 +78,15 @@ import java.util.List;
  *       对称的打点等价，等于是白送一颗子；</li>
  *   <li>选保留点时删除其余打点，随后把行棋方设为白方进入 {@link Phase#NORMAL}（第 6 手白走），
  *       保留的那一颗仍是黑子；</li>
- *   <li>RIF 白 4 由正式落子路径完成，本类在每次对外调用前用盘面棋子数同步一次状态
- *       （4 子到位即进入 {@link Phase#FIFTH_PLACE}），因此界面按「先问 {@code isOpening()}
+ *   <li>RIF 白 4 由正式落子路径完成，本类核验落子记录与底盘后同步状态
+ *       （白 4 确认后进入 {@link Phase#FIFTH_PLACE}），因此界面按「先问 {@code isOpening()}
  *       再决定是否调 {@code tap}」的顺序使用即可。</li>
  * </ul>
  *
  * <h2>开局撤销</h2>
  * <p>每次成功改变状态（落子、选色、交换、声明打点数、放打点、选保留点）之前都压入一份完整快照，
  * {@link #undo()} 弹栈并整体恢复（盘面逐点 {@code set} 回来后清空棋盘自身的撤销栈，开局撤销由快照负责）。
- * 进入 {@link Phase#NORMAL} 时**不清空**快照栈，「选保留点」「删 RIF 打点」这些收尾动作也能回退到选择前。
- * 等白方第 6 手真正落下后，界面调用 {@link #discardOpeningHistory()} 把开局历史交还给棋盘；
- * 之前可用 {@link #hasOpeningUndo()} 判断撤销该走哪条路。
+ * 正式落子后由棋盘优先撤销，退回开局结束位置后再由快照接管；界面通过 {@link #hasOpeningUndo()} 判断。
  */
 public final class OpeningFlow {
 
@@ -285,6 +283,7 @@ public final class OpeningFlow {
     private boolean resumed;
     /** 塔拉山口十打 / 索索夫-8 的候选打点，用 {@code row * cols + col} 编码。 */
     private Snapshot beforeFourth;
+    private Object openingBoundary;
     /** 索索夫-8 声明的打点数（0 表示尚未声明）。 */
     private int declaredOffers;
     /** 开局撤销栈。 */
@@ -389,6 +388,30 @@ public final class OpeningFlow {
         } catch (IllegalArgumentException invalid) {
             return false;
         }
+    }
+
+    /** 1.7.1 只保存了 RIF 打点数，未存坐标。仅在四子底盘确实可达时允许重打。 */
+    public boolean recoverLegacyRif(String text) {
+        if (mode != OpeningMode.RIF_THREE_SWAP_FIVE_TWO || text == null
+                || !text.matches("(FIFTH_PLACE[|]1|FIFTH_REMOVE[|]2)[|]0[|]1[|][01][|]0[|]0[|]")) return false;
+        if (!pieceOf(Piece.Kind.BLACK).equals(board.get(CENTER, CENTER))) return false;
+        boolean second = false, third = false;
+        for (int r = CENTER - 2; r <= CENTER + 2; r++) {
+            for (int c = CENTER - 2; c <= CENTER + 2; c++) {
+                if (r == CENTER && c == CENTER) continue;
+                Piece p = board.get(r, c);
+                if (p == null) continue;
+                if (p.kind() == Piece.Kind.WHITE && inOpeningArea(r, c, 1)) second = true;
+                if (p.kind() == Piece.Kind.BLACK) third = true;
+            }
+        }
+        return second && third && importState("FIFTH_PLACE|0" + text.substring(text.indexOf('|') + 2));
+    }
+
+    /** 包括由普通两击落子入口处理的 RIF 白四；isOpening 仅负责是否接管点击。 */
+    public boolean openingInProgress() {
+        sync();
+        return !openingFinished;
     }
 
     private boolean validStage(Phase next, int count, int declared, boolean decided,
@@ -744,7 +767,7 @@ public final class OpeningFlow {
      *         {@code false}
      */
     public boolean undo() {
-        if (snapshots.isEmpty()) {
+        if (!hasOpeningUndo()) {
             return false;
         }
         restore(snapshots.remove(snapshots.size() - 1));
@@ -753,7 +776,7 @@ public final class OpeningFlow {
 
     /** 是否还有可回退的开局操作；界面据此决定撤销是走开局流程还是交给棋盘。 */
     public boolean hasOpeningUndo() {
-        return !snapshots.isEmpty();
+        return !snapshots.isEmpty() && (!openingFinished || board.historyTop() == openingBoundary);
     }
 
     /**
@@ -1334,15 +1357,21 @@ public final class OpeningFlow {
         }
     }
 
-    /** RIF 白 4 由正式落子路径完成：盘面凑够 4 子就把阶段推进到五手两打。 */
+    /** 只接收已确认的白四；摆子、换边、预选或其它盘面替换都不能代替落子。 */
     private void sync() {
-        if (awaitingFourth && countStones() >= 4) {
-            if (beforeFourth != null) snapshots.add(beforeFourth);
-            beforeFourth = null;
-            awaitingFourth = false;
-            placed = 0;
-            enterPhase(Phase.FIFTH_PLACE);
+        if (!awaitingFourth || beforeFourth == null || board.playMode() != PlayMode.RULE_BASED
+                || board.sideToMove() != Piece.Kind.BLACK || beforeFourth.side != Piece.Kind.WHITE) return;
+        int cell = board.lastConfirmedCell();
+        if (cell < 0 || beforeFourth.cells[cell] != null || countStones() != 4) return;
+        for (int i = 0; i < beforeFourth.cells.length; i++) {
+            Piece expected = i == cell ? pieceOf(Piece.Kind.WHITE) : beforeFourth.cells[i];
+            if (!java.util.Objects.equals(expected, board.get(i / board.cols(), i % board.cols()))) return;
         }
+        snapshots.add(beforeFourth);
+        beforeFourth = null;
+        awaitingFourth = false;
+        placed = 0;
+        enterPhase(Phase.FIFTH_PLACE);
     }
 
     // ---------------------------------------------------------------- 撤销快照
@@ -1353,6 +1382,7 @@ public final class OpeningFlow {
             return result;
         }
         snapshots.add(before);
+        if (openingFinished) openingBoundary = board.historyTop();
         return result;
     }
 

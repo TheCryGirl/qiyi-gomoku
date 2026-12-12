@@ -82,6 +82,86 @@ public class OpeningFlowTest {
         assertTrue(f.tap(1, 2).ok());
     }
 
+    @Test public void onlyLegacyMissingRifCoordinatesMayRestartOffers() {
+        OpeningFlow f = rifAtFifthPlace();
+        for (String stage : new String[]{"FIFTH_PLACE|1", "FIFTH_REMOVE|2"}) {
+            for (int swap = 0; swap <= 1; swap++) {
+                String old = stage + "|0|1|" + swap + "|0|0|";
+                assertFalse(f.importState(old));
+                assertTrue(f.recoverLegacyRif(old));
+                assertEquals(OpeningFlow.Phase.FIFTH_PLACE, f.phase());
+                assertEquals(0, f.pendingFifthCount());
+                assertTrue(f.swapDecided());
+                assertEquals(swap == 1, f.swapAccepted());
+                assertTrue(f.openingInProgress());
+            }
+        }
+        String before = f.exportState();
+        for (String invalid : new String[]{"FIFTH_REMOVE|1|0|1|1|0|0|", "FIFTH_REMOVE|2|0|1|1|0|0|225",
+                "FIFTH_REMOVE|2|0|0|1|0|0|", "T_TEN_PLACE|1|0|1|1|0|0|"}) {
+            assertFalse(f.recoverLegacyRif(invalid));
+            assertEquals(before, f.exportState());
+        }
+        board.setSideToMove(Piece.Kind.WHITE);
+        assertFalse(f.recoverLegacyRif("FIFTH_REMOVE|2|0|1|1|0|0|"));
+        board.undo();
+        board.set(7, 7, null);
+        board.set(2, 1, black);
+        assertFalse(f.recoverLegacyRif("FIFTH_REMOVE|2|0|1|1|0|0|"));
+    }
+
+    @Test public void fourthMustBeConfirmedWhiteNotAnEdit() {
+        OpeningFlow f = rifAtSwap3();
+        assertTrue(f.swap().ok());
+        assertTrue(f.openingInProgress());
+        assertFalse(f.isOpening()); // 仍由正式两击落子路径处理
+        board.set(0, 0, black);
+        assertEquals(OpeningFlow.Phase.NORMAL, f.phase());
+        board.undo();
+        board.set(0, 0, white);
+        board.setSideToMove(Piece.Kind.BLACK);
+        assertEquals(OpeningFlow.Phase.NORMAL, f.phase());
+        board.undo();
+        board.undo();
+        board.setPlayMode(PlayMode.FREE_SETUP);
+        GomokuPlacement placement = new GomokuPlacement(board);
+        placement.tap(0, 0, null);
+        placement.tap(0, 0, null);
+        assertEquals(OpeningFlow.Phase.NORMAL, f.phase());
+        board.undo();
+        board.setPlayMode(PlayMode.RULE_BASED);
+        placement.tap(0, 1, null);
+        assertEquals(OpeningFlow.Phase.NORMAL, f.phase());
+        placement.tap(0, 1, null);
+        assertEquals(OpeningFlow.Phase.FIFTH_PLACE, f.phase());
+    }
+
+    @Test public void ordinaryUndoReturnsToOpeningSelectionBeforeRemovingFifth() {
+        OpeningFlow f = rifAtFifthPlace();
+        assertTrue(f.tap(1, 2).ok());
+        assertTrue(f.tap(1, 3).ok());
+        assertTrue(f.tap(1, 2).ok());
+        GomokuPlacement placement = new GomokuPlacement(board);
+        placement.tap(2, 0, null);
+        placement.tap(2, 0, null);
+        assertEquals(white, board.get(2, 0));
+        assertFalse(f.hasOpeningUndo());
+        board.undo();
+        assertTrue(f.hasOpeningUndo());
+        assertTrue(f.undo());
+        assertEquals(OpeningFlow.Phase.FIFTH_REMOVE, f.phase());
+        assertTrue(board.isEmpty(1, 3));
+        assertTrue(f.tap(1, 3).ok());
+        assertEquals(black, board.get(1, 2));
+        placement.tap(2, 1, null);
+        placement.tap(2, 1, null);
+        assertEquals(white, board.get(2, 1));
+        assertFalse(f.hasOpeningUndo());
+        board.undo();
+        assertTrue(f.undo());
+        assertEquals(OpeningFlow.Phase.FIFTH_REMOVE, f.phase());
+    }
+
     private GomokuBoard board;
     private final Piece black = Piece.of(Piece.Kind.BLACK, Piece.XiangqiType.NONE);
     private final Piece white = Piece.of(Piece.Kind.WHITE, Piece.XiangqiType.NONE);

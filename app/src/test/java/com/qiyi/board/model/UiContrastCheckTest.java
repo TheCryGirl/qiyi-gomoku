@@ -623,7 +623,11 @@ public class UiContrastCheckTest {
         assertTrue("索索夫要能声明打点数", source.contains("declareFifthCount("));
         assertTrue("开局撤销要回退状态机", source.contains("hasOpeningUndo()")
                 && source.contains("openingFlow.undo()"));
-        assertTrue("第6手落下后要交出撤销历史", source.contains("discardOpeningHistory()"));
+        String change = methodBodyNoComments(source, "private void onBoardChanged(");
+        assertFalse("第6手须让棋盘先撤销而非丢弃开局快照", change.contains("discardOpeningHistory()"));
+        String undo = methodBodyNoComments(source, "private void onUndo()");
+        assertTrue("普通落子退到开局边界后须重新交接", undo.contains("openingFlow.hasOpeningUndo()")
+                && undo.contains("openingFlow.openingInProgress()") && undo.contains("gomoku.undo()"));
         assertTrue("带开局流程时要能重新开局", source.contains("restartOpening()"));
     }
 

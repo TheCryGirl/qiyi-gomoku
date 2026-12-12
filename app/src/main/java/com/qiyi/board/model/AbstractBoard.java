@@ -93,6 +93,9 @@ public abstract class AbstractBoard implements Board {
     private Piece.Kind sideToMove;
     private long revision;
     final long revision() { return revision; }
+    // 只比较栈顶记录身份，避免撤销后同深度的另一条分支冒充开局终点。
+    final Object historyTop() { return history.peek(); }
+    final int lastConfirmedCell() { return history.isEmpty() ? -1 : history.element().played; }
 
     // Only a confirmed move can annotate a change. Static loads and setup edits are boundaries.
     final void markPlayed(int row, int col) {

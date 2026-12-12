@@ -150,6 +150,10 @@ foreach ($control in 'btn_theme','btn_toggle_result','scroll_result','btn_histor
     Check "Review control $control" ($layout.OuterXml.Contains("@+id/$control") -and $main.Contains("R.id.$control")) 'layout and binding'
 }
 Check 'Theme in place' ($main.Contains('putBoolean("dark"') -and $main -notmatch '\brecreate\(') 'persistent without recreate'
+foreach ($entry in 'private void togglePalette()', 'private boolean allowBoardEditing()', 'private void installStopFollowButton()') {
+    Check "Gate unfinished openings $entry" ((Get-MethodBody $main $entry).Contains('openingFlow.openingInProgress()')) 'includes RIF white fourth'
+}
+Check 'Protect malformed opening state' ((Get-MethodBody $main 'private void restoreState()').Contains('recoverLegacyRif(') -and (Get-MethodBody $main 'private void persistBoard()') -match '(?s)if \(protectArchive\) return;.*saveOpeningState') 'never overwrite invalid state on pause'
 Check 'Single vertical scroll owner' ($layout.SelectNodes('//ScrollView//ScrollView').Count -eq 0) 'large text and review share a viewport'
 Check 'Review does not restart analysis' ((Get-MethodBody $main 'private void toggleResultPanel()') -notmatch 'startSearch|stopRunningSearch|onAnalyze') 'presentation only'
 Check 'Manual vs continuous analysis' ($main.Contains('startManual(position, continuous &&') -and $main.Contains('startSearch(true, true)') -and $main.Contains('startSearch(manual, false)')) 'independent inputs'
