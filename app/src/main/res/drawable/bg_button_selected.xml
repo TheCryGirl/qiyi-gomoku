@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 素材面板当前选中的棋子/工具：暖金底 + 深棕字，与深木底一眼可分 -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@color/btn_primary_fill" />
+            <stroke android:width="2dp" android:color="@color/gold_text" />
+            <corners android:radius="6dp" />
+        </shape>
+    </item>
+</selector>

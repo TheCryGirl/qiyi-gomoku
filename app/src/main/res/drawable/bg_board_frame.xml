@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 棋桌木框：深木色外框 + 暖金细描边，不用纹理 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/wood_mid" />
+    <stroke
+        android:width="2dp"
+        android:color="@color/gold_line" />
+    <corners android:radius="8dp" />
+</shape>
