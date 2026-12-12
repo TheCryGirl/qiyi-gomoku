@@ -35,6 +35,23 @@ public class PickTextTest {
 
     private SearchPick pick;
 
+    @Test public void reviewRanksRealCandidatesWithoutInventingMissingRates() {
+        pick.merge(info(2, 10, 20, "1,2", "2,2"));
+        assertEquals("2   B3  C3", PickText.reviewRows(pick, 15, 15, null));
+        pick.merge(EngineResult.builder(3L).multiPvIndex(1).winRate(.523)
+                .principalVariation(Arrays.asList("7,7", "3,4")).build());
+        pick.merge(info(3, 10, 20, "4,2"));
+        pick.merge(info(4, 10, 20, "5,2"));
+        String rows = PickText.reviewRows(pick, 15, 15, null);
+        assertTrue(rows, rows.startsWith("1   H8  D5"));
+        assertTrue(rows.contains("52.3%"));
+        assertEquals(3, rows.split("\n").length);
+        assertTrue(panel(PickText.State.PROGRESS).contains("候选 4"));
+        pick.merge(bareFinal("0,0"));
+        pick.markFinished();
+        assertFalse(PickText.reviewRows(pick, 15, 15, null).contains("52.3%"));
+    }
+
     @Before
     public void setUp() {
         pick = new SearchPick();

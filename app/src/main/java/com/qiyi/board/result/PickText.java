@@ -398,6 +398,31 @@ public final class PickText {
         return sb.toString();
     }
 
+    /** 快览只列实际候选，最终着法与旧 PV 不符时不套用旧胜率。 */
+    public static String reviewRows(SearchPick pick, int rows, int cols, Labeler labels) {
+        List<String> lines = new ArrayList<>();
+        if (pick.finalWasNoLegalMove()) return "";
+        for (int rank : pick.indices()) {
+            if (lines.size() == 3) break;
+            EngineResult result = pick.candidate(rank);
+            if (rank == 1 && pick.hasFinalMove() && !pick.finalMatchesPvFirst()) continue;
+            if (result == null || result.principalVariation().isEmpty()) continue;
+            StringBuilder line = new StringBuilder().append(rank).append(' ');
+            int count = 0;
+            for (String move : result.principalVariation()) {
+                if (++count > 4 || parse(BoardKind.GOMOKU, move, rows, cols) == null) break;
+                line.append("  ").append(shortMove(BoardKind.GOMOKU, move, rows, cols, labels));
+            }
+            if (line.length() == String.valueOf(rank).length() + 1) continue;
+            if (result.hasWinRate()) {
+                String side = result.winRateSide() == null ? "行棋方" : result.winRateSide() == Piece.Kind.BLACK ? "黑" : "白";
+                line.append(String.format(java.util.Locale.CHINA, "    %s %.1f%%", side, result.winRate() * 100));
+            }
+            lines.add(line.toString());
+        }
+        return String.join("\n", lines);
+    }
+
     // —— 内部：候选明细 ——
 
     private static String candidateLine(SearchPick pick, int index, BoardKind kind,

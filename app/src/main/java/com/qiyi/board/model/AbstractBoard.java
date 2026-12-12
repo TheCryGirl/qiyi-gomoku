@@ -23,6 +23,7 @@ public abstract class AbstractBoard implements Board {
 
     /** 一次可撤销的改动。{@code row == -1} 表示整盘快照，{@code row == -2} 表示行棋方变更。 */
     private static final class Change {
+        int played = -1;
         final int row;
         final int col;
         final Piece before;
@@ -90,6 +91,33 @@ public abstract class AbstractBoard implements Board {
     private final Deque<Change> history = new ArrayDeque<>();
 
     private Piece.Kind sideToMove;
+    private long revision;
+    final long revision() { return revision; }
+
+    // Only a confirmed move can annotate a change. Static loads and setup edits are boundaries.
+    final void markPlayed(int row, int col) {
+        history.element().played = index(row, col);
+    }
+
+    private java.util.List<Integer> openingPrefix = java.util.Collections.emptyList();
+
+    final void restoreOpeningPrefix(java.util.List<Integer> moves) {
+        openingPrefix = moves;
+    }
+
+    final java.util.List<Integer> recordedMoves() {
+        java.util.List<Integer> result = new java.util.ArrayList<>();
+        for (Change change : history) {
+            if (change.played < 0) {
+                java.util.Collections.reverse(result);
+                return result;
+            }
+            result.add(change.played);
+        }
+        java.util.Collections.reverse(result);
+        result.addAll(0, openingPrefix);
+        return result;
+    }
 
     protected AbstractBoard() {
         this.cells = new Piece[rows() * cols()];
@@ -116,6 +144,7 @@ public abstract class AbstractBoard implements Board {
         if (before != null && before.equals(piece)) {
             return;
         }
+        revision++;
         cells[i] = piece;
         history.push(new Change(row, col, before, piece));
     }
@@ -127,6 +156,7 @@ public abstract class AbstractBoard implements Board {
             return;
         }
         applyUndo(c);
+        revision++;
     }
 
     /** 还原一条记录；合并记录按时间逆序（新 → 旧）逐条还原。 */
@@ -188,6 +218,7 @@ public abstract class AbstractBoard implements Board {
     @Override
     public final void clearHistory() {
         history.clear();
+        openingPrefix = java.util.Collections.emptyList();
     }
 
     @Override
@@ -227,6 +258,7 @@ public abstract class AbstractBoard implements Board {
     protected final void loadFrom(Runnable mutator, Piece.Kind side) {
         Piece[] snapshot = cells.clone();
         Piece.Kind sideBefore = sideToMove;
+        revision++;
         Arrays.fill(cells, null);
         history.clear();
         mutator.run();

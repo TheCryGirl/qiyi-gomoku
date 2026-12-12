@@ -68,6 +68,21 @@ public final class BoardView extends View implements BoardGeometry {
     private OnBoardTouchListener touchListener;
     private XiangqiHint hints;
     private BitSet forbiddenPoints;
+    private int[] openingOffers = new int[0];
+    private int lastCell = -1;
+    private final Paint marker = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint star = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint left = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private static final int[] STARS = {3, 7, 11};
+    private android.graphics.RadialGradient blackStone, whiteStone;
+    private float stoneRadius;
+
+    public void setOpeningOffers(int[] offers, int lastCell) {
+        this.openingOffers = offers;
+        this.lastCell = lastCell;
+        invalidate();
+    }
 
     /** 第一击选中的点（象棋移动的起点）。 */
     private boolean hasSelection;
@@ -109,7 +124,7 @@ public final class BoardView extends View implements BoardGeometry {
 
         hintPaint.setStyle(Paint.Style.STROKE);
 
-        setBackgroundColor(COLOR_BOARD_BG);
+        setClipToOutline(true);
     }
 
     /** 设置「第一击选中」的点；{@code has} 为 false 时清除。 */
@@ -237,7 +252,8 @@ public final class BoardView extends View implements BoardGeometry {
         int desiredH = getSuggestedMinimumHeight();
         int w = modeW == MeasureSpec.UNSPECIFIED ? desiredW : width;
         int h = modeH == MeasureSpec.UNSPECIFIED ? desiredH : height;
-        setMeasuredDimension(Math.max(w, desiredW), Math.max(h, desiredH));
+        int side = Math.min(w, h);
+        setMeasuredDimension(resolveSize(side, widthMeasureSpec), resolveSize(side, heightMeasureSpec));
     }
 
     @Override
@@ -255,6 +271,15 @@ public final class BoardView extends View implements BoardGeometry {
         }
         drawCoordinates(canvas);
         drawPieces(canvas);
+        if (board.kind() == BoardKind.GOMOKU) {
+            if (lastCell >= 0) {
+                marker.setColor(0xFFE55037);
+                canvas.drawCircle(centerX(lastCell % board.cols()), centerY(lastCell / board.cols()), cellSize() * .13f, marker);
+            }
+            for (int i = 0; i < openingOffers.length; i += 2) {
+                drawSelectionMark(canvas, true, openingOffers[i], openingOffers[i + 1], true);
+            }
+        }
         drawHintMarks(canvas);
         drawSelectionMark(canvas, hasSelection, selectedRow, selectedCol, false);
         drawSelectionMark(canvas, hasPending, pendingRow, pendingCol, true);
@@ -351,13 +376,11 @@ public final class BoardView extends View implements BoardGeometry {
             canvas.drawLine(f.centerX(c), f.top(), f.centerX(c), bottom, linePaint);
         }
         // 星位：五子棋 15×15 的 5 个标准星位
-        Paint star = new Paint(Paint.ANTI_ALIAS_FLAG);
         star.setColor(COLOR_LINE);
         star.setStyle(Paint.Style.FILL);
         float radius = Math.max(2f, f.cellSize() * 0.09f);
-        int[] starIndex = {3, 7, 11};
-        for (int r : starIndex) {
-            for (int c : starIndex) {
+        for (int r : STARS) {
+            for (int c : STARS) {
                 canvas.drawCircle(f.centerX(c), f.centerY(r), radius, star);
             }
         }
@@ -409,7 +432,7 @@ public final class BoardView extends View implements BoardGeometry {
                     f.centerX(c), y, coordPaint);
         }
         // 行标：贴在物理左边，右对齐；数字随行号镜像
-        Paint left = new Paint(coordPaint);
+        left.set(coordPaint);
         left.setTextAlign(Paint.Align.RIGHT);
         for (int r = 0; r < board.rows(); r++) {
             canvas.drawText(isGomoku ? String.valueOf(r + 1) : String.valueOf(r),
@@ -418,12 +441,21 @@ public final class BoardView extends View implements BoardGeometry {
         }
     }
 
+    private android.graphics.RadialGradient stoneGradient(float radius, int light, int dark) {
+        return new android.graphics.RadialGradient(-radius * .3f, -radius * .4f, radius * 1.4f,
+                light, dark, android.graphics.Shader.TileMode.CLAMP);
+    }
+
     private void drawPieces(Canvas canvas) {
         float cell = cellSize();
         float radius = cell * (board.kind() == BoardKind.GOMOKU ? 0.44f : 0.43f);
         boolean isGomoku = board.kind() == BoardKind.GOMOKU;
         pieceTextPaint.setTextSize(radius * 1.15f);
-        Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
+        if (isGomoku && radius > 0 && radius != stoneRadius) {
+            stoneRadius = radius;
+            blackStone = stoneGradient(radius, 0xFF515459, 0xFF121418);
+            whiteStone = stoneGradient(radius, 0xFFFFFFFF, 0xFFE2E1DE);
+        }
         ring.setStyle(Paint.Style.STROKE);
         ring.setStrokeWidth(Math.max(1.2f, cell * 0.03f));
         ring.setColor(COLOR_PIECE_RING);
@@ -437,10 +469,14 @@ public final class BoardView extends View implements BoardGeometry {
                 float cx = centerX(c);
                 float cy = centerY(r);
                 if (isGomoku) {
-                    piecePaint.setColor(p.kind() == Piece.Kind.BLACK
-                            ? COLOR_BLACK_PIECE : COLOR_WHITE_PIECE);
-                    canvas.drawCircle(cx, cy, radius, piecePaint);
-                    canvas.drawCircle(cx, cy, radius, ring);
+                    boolean black = p.kind() == Piece.Kind.BLACK;
+                    piecePaint.setShader(black ? blackStone : whiteStone);
+                    ring.setColor(black ? COLOR_BLACK_PIECE : 0x60806C58);
+                    canvas.translate(cx, cy);
+                    canvas.drawCircle(0, 0, radius, piecePaint);
+                    canvas.drawCircle(0, 0, radius, ring);
+                    canvas.translate(-cx, -cy);
+                    piecePaint.setShader(null);
                     continue;
                 }
                 // 象棋：圆盘 + 内圈 + 文字，红黑配色
@@ -476,6 +512,17 @@ public final class BoardView extends View implements BoardGeometry {
             float x2 = centerX(a.toCol());
             float y2 = centerY(a.toRow());
             arrowPaint.setColor(a.colorArgb() == 0 ? COLOR_ARROW : a.colorArgb());
+            if (board.kind() == BoardKind.GOMOKU && a.label() != null) {
+                boolean prediction = a.label().length() > 2;
+                boolean primary = "1".equals(a.label()) || prediction;
+                marker.setColor(primary ? a.colorArgb() : 0xFFF7FFF8);
+                canvas.drawCircle(x2, y2, cell * .41f, marker);
+                marker.setColor(primary ? Color.WHITE : 0xFF15493F);
+                marker.setTextAlign(Paint.Align.CENTER);
+                marker.setTextSize(cell * (prediction ? .42f : .55f));
+                canvas.drawText(prediction ? "预" : a.label(), x2, y2 + marker.getTextSize() * .35f, marker);
+                continue;
+            }
             float dx = x2 - x1;
             float dy = y2 - y1;
             float len = (float) Math.hypot(dx, dy);

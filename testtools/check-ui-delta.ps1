@@ -142,7 +142,19 @@ Check 'C4-c changed side invalidates analysis' (($swapBody -match 'arrows\.clear
 $ns = 'http://schemas.android.com/apk/res/android'
 $bar = $layout.SelectNodes('//LinearLayout') | Where-Object { @($_.SelectNodes('Button') | Where-Object {$_.GetAttribute('id',$ns) -eq '@+id/btn_flip'}).Count -eq 1 }
 $ids = @($bar.SelectNodes('Button') | ForEach-Object { $_.GetAttribute('id',$ns) }) -join ','
-Check 'Classic toolbar order' ($ids -eq '@+id/btn_undo,@+id/btn_palette_toggle,@+id/btn_flip,@+id/btn_analyze') $ids
+Check 'Classic toolbar order' ($ids -eq '@+id/btn_undo,@+id/btn_flip,@+id/btn_palette_toggle,@+id/btn_history') $ids
+$actions = $layout.SelectNodes('//LinearLayout') | Where-Object { @($_.SelectNodes('Button') | Where-Object {$_.GetAttribute('id',$ns) -eq '@+id/btn_analyze'}).Count -eq 1 }
+$actionIds = @($actions.SelectNodes('Button') | ForEach-Object { $_.GetAttribute('id',$ns) }) -join ','
+Check 'Bottom search controls' ($actionIds -eq '@+id/btn_follow,@+id/btn_analyze') $actionIds
+foreach ($control in 'btn_theme','btn_toggle_result','scroll_result','btn_history','btn_follow','text_summary') {
+    Check "Review control $control" ($layout.OuterXml.Contains("@+id/$control") -and $main.Contains("R.id.$control")) 'layout and binding'
+}
+Check 'Theme in place' ($main.Contains('putBoolean("dark"') -and $main -notmatch '\brecreate\(') 'persistent without recreate'
+Check 'Single vertical scroll owner' ($layout.SelectNodes('//ScrollView//ScrollView').Count -eq 0) 'large text and review share a viewport'
+Check 'Review does not restart analysis' ((Get-MethodBody $main 'private void toggleResultPanel()') -notmatch 'startSearch|stopRunningSearch|onAnalyze') 'presentation only'
+Check 'Manual vs continuous analysis' ($main.Contains('startManual(position, continuous &&') -and $main.Contains('startSearch(true, true)') -and $main.Contains('startSearch(manual, false)')) 'independent inputs'
+Check 'Discard late callbacks' (([regex]::Matches($main,'isStale\(token, requestToken\)').Count -ge 2) -and (Get-MethodBody $main 'private void onStopSearch()') -match '(?s)requestToken\+\+;.*token\.stop\(') 'invalidate before cancellation and guard both UI callbacks'
+Check 'Opening markers' ($main.Contains('openingFlow.pendingOffers()') -and $main.Contains('setOpeningOffers(')) 'pending offers are not stones'
 Check 'Flip only changes the view' ($main -match 'btn_flip\)\.setOnClickListener\(v -> boardView\.setFlipped\(!boardView\.isFlipped\(\)\)\);') 'no search or board mutation'
 $toggle = Get-MethodBody $main 'private void togglePalette()'
 Check 'Setup button enters free setup' ($toggle -match 'applyPlayMode\(PlayMode\.FREE_SETUP\)' -and $toggle -match 'applyPlayMode\(PlayMode\.RULE_BASED\)') 'one tap enters setup, the next returns to play'

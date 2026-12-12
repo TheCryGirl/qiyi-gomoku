@@ -17,6 +17,71 @@ import org.junit.Test;
  */
 public class OpeningFlowTest {
 
+    @Test public void badArchiveNeverMutatesLiveStateOrUndo() {
+        OpeningFlow f = rifAtFifthPlace();
+        assertTrue(f.tap(1, 2).ok());
+        String before = f.exportState();
+        for (String bad : new String[]{before.split("\\|", -1)[0] + "|1|0|0|0|0|0|225",
+                "NORMAL|x|0|0|0|0|1|", "FIFTH_PLACE|1|0|1|0|0|0|225",
+                "FIFTH_PLACE|1|0|1|0|0|0|-1", "FIFTH_PLACE|1|0|1|0|0|0|112",
+                "FIFTH_REMOVE|2|0|1|0|0|0|17,17", "FIFTH_REMOVE|2|0|1|0|0|0|17,31",
+                "FIFTH_REMOVE|2|0|1|0|0|0|17", "SO_OFFERS|0|3|1|0|0|0|17",
+                "FIFTH_PLACE|1|0|1|x|0|0|17", before + "|", before + ","}) {
+            assertFalse(bad, f.importState(bad));
+            assertEquals(before, f.exportState());
+            org.junit.Assert.assertArrayEquals(new int[]{1,2}, f.pendingOffers());
+        }
+        assertTrue(f.undo());
+        assertEquals(0, f.pendingOffers().length);
+    }
+
+    @Test public void rifRestoreCanDeleteThenUndoAndChooseAgain() {
+        OpeningFlow f = rifAtFifthPlace();
+        assertTrue(f.tap(1, 2).ok());
+        assertTrue(f.tap(1, 3).ok());
+        OpeningFlow restored = new OpeningFlow(board, f.mode());
+        assertTrue(restored.importState(f.exportState()));
+        assertTrue(restored.tap(1, 2).ok());
+        assertEquals(black, board.get(1, 3));
+        assertTrue(restored.undo());
+        org.junit.Assert.assertArrayEquals(new int[]{1,2,1,3}, restored.pendingOffers());
+        assertTrue(restored.tap(1, 3).ok());
+        assertEquals(black, board.get(1, 2));
+    }
+
+    @Test public void undoOfferPreservesActualOpeningMovesNotCandidates() {
+        OpeningFlow f = rifAtFifthPlace();
+        assertTrue(f.tap(1, 2).ok());
+        assertTrue(f.tap(1, 3).ok());
+        assertTrue(f.undo());
+        assertEquals(java.util.Arrays.asList(112,96,80,0), board.playedCells());
+        assertTrue(f.undo());
+        assertTrue(f.undo());
+        assertEquals(java.util.Arrays.asList(112,96,80), board.playedCells());
+    }
+
+    @Test public void undoFourthDoesNotAlsoUndoSwap() {
+        OpeningFlow f = rifAtFifthPlace();
+        assertTrue(f.undo());
+        assertEquals(3, stoneCount());
+        assertEquals(OpeningFlow.Phase.NORMAL, f.phase());
+        assertTrue(f.swapDecided());
+        assertTrue(f.undo());
+        assertEquals(OpeningFlow.Phase.SWAP3, f.phase());
+    }
+
+    @Test public void declarationAndOfferCountsMustMatchStage() {
+        OpeningFlow f = soosorvAtDeclare();
+        assertTrue(f.declareFifthCount(2).ok());
+        assertTrue(f.swap().ok());
+        assertFalse(f.importState("SO_OFFERS|0|9|1|1|0|0|"));
+        assertFalse(f.importState("SO_OFFERS|0|0|1|1|0|0|"));
+        assertFalse(f.importState("SO_OFFERS|0|2|1|1|0|0|17,18"));
+        assertFalse(f.importState("SO_CHOOSE|0|2|1|1|0|0|17"));
+        assertTrue(f.importState("SO_CHOOSE|0|2|1|1|0|0|17,18"));
+        assertTrue(f.tap(1, 2).ok());
+    }
+
     private GomokuBoard board;
     private final Piece black = Piece.of(Piece.Kind.BLACK, Piece.XiangqiType.NONE);
     private final Piece white = Piece.of(Piece.Kind.WHITE, Piece.XiangqiType.NONE);

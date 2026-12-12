@@ -20,8 +20,8 @@ android {
         // 且 ProcessBuilder 直接执行 nativeLibraryDir 下的 PIE 可执行文件这条路径在 API 29 上最明确。
         minSdk = 29
         targetSdk = 35
-        versionCode = 9
-        versionName = "1.7.1"
+        versionCode = 10
+        versionName = "2.0.0"
 
         // 首版目标 ABI：仅 arm64（引擎以 PIE 可执行文件放入 jniLibs/arm64-v8a）
         ndk {

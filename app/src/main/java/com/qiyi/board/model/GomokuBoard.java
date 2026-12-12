@@ -10,6 +10,8 @@ public final class GomokuBoard extends AbstractBoard {
     private GomokuRule rule = GomokuRule.FREESTYLE;
     private PlayMode playMode = PlayMode.RULE_BASED;
 
+    public java.util.List<Integer> playedCells() { return recordedMoves(); }
+
     public GomokuRule rule() {
         return rule;
     }

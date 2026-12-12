@@ -133,6 +133,7 @@ public final class GomokuPlacement {
             // 落子与换手合成一条撤销记录：撤销一次即同时还原棋子与轮次
             board.setSideToMove(opposite(board.sideToMove()));
             board.mergeLastChanges(2);
+            if (board.playMode() == PlayMode.RULE_BASED) board.markPlayed(row, col);
             clearPending();
             return new Result(Result.Kind.PLACED, row, col);
         }

@@ -11,6 +11,23 @@ import org.junit.Test;
 /** 五子棋模型：边界、落子、擦除、撤销。 */
 public class GomokuBoardTest {
 
+    @Test public void moveListNeverInfersOrderFromLoadedStonesOrPreviews() {
+        GomokuBoard board = new GomokuBoard();
+        board.set(0, 0, Piece.of(Piece.Kind.WHITE, Piece.XiangqiType.NONE));
+        board.clearHistory();
+        GomokuPlacement placement = new GomokuPlacement(board);
+        placement.tap(3, 2, null);
+        assertTrue(board.playedCells().isEmpty());
+        placement.tap(3, 2, null);
+        assertEquals(java.util.Arrays.asList(47), board.playedCells());
+        board.undo();
+        assertTrue(board.playedCells().isEmpty());
+        board.setPlayMode(PlayMode.FREE_SETUP);
+        placement.tap(7, 7, null);
+        placement.tap(7, 7, null);
+        assertTrue(board.playedCells().isEmpty());
+    }
+
     @Test
     public void 尺寸为15x15() {
         GomokuBoard board = new GomokuBoard();

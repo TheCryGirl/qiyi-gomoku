@@ -225,18 +225,15 @@ public final class OpeningFlow {
         final boolean awaitingFourth;
         final boolean openingFinished;
         final boolean resumed;
-        final int cand1Row;
-        final int cand1Col;
-        final int cand2Row;
-        final int cand2Col;
+        final List<Integer> moves;
         final int[] offers;
         final int declaredOffers;
 
         Snapshot(Piece[] cells, Piece.Kind side, Phase phase, int placed, Piece.Kind secondChoice,
                 Piece.Kind firstChoice, boolean swapAccepted, boolean swapDecided,
                 boolean awaitingFourth, boolean openingFinished, boolean resumed,
-                int cand1Row, int cand1Col, int cand2Row, int cand2Col,
-                int[] offers, int declaredOffers) {
+                int[] offers, int declaredOffers, List<Integer> moves) {
+            this.moves = moves;
             this.cells = cells;
             this.side = side;
             this.phase = phase;
@@ -248,10 +245,6 @@ public final class OpeningFlow {
             this.awaitingFourth = awaitingFourth;
             this.openingFinished = openingFinished;
             this.resumed = resumed;
-            this.cand1Row = cand1Row;
-            this.cand1Col = cand1Col;
-            this.cand2Row = cand2Row;
-            this.cand2Col = cand2Col;
             this.offers = offers;
             this.declaredOffers = declaredOffers;
         }
@@ -290,13 +283,8 @@ public final class OpeningFlow {
     private boolean openingFinished;
     /** 是否是载入已有局面（未经过开局流程），用于 {@link #statusText()} 的措辞。 */
     private boolean resumed;
-    /** RIF 第五手的两个候选点。 */
-    private int cand1Row = -1;
-    private int cand1Col = -1;
-    private int cand2Row = -1;
-    private int cand2Col = -1;
     /** 塔拉山口十打 / 索索夫-8 的候选打点，用 {@code row * cols + col} 编码。 */
-    private final List<Integer> offers = new ArrayList<>();
+    private Snapshot beforeFourth;
     /** 索索夫-8 声明的打点数（0 表示尚未声明）。 */
     private int declaredOffers;
     /** 开局撤销栈。 */
@@ -341,53 +329,118 @@ public final class OpeningFlow {
     }
 
     public String exportState() {
+        sync();
         StringBuilder sb = new StringBuilder();
         sb.append(phase.name()).append('|').append(placed).append('|').append(declaredOffers)
                 .append('|').append(swapDecided ? 1 : 0).append('|').append(swapAccepted ? 1 : 0)
                 .append('|').append(awaitingFourth ? 1 : 0).append('|')
                 .append(openingFinished ? 1 : 0);
         sb.append('|');
-        for (int i = 0; i < offers.size(); i++) {
+        for (int i = 0; i < pendingOffers.size(); i++) {
             if (i > 0) {
                 sb.append(',');
             }
-            sb.append(offers.get(i));
+            sb.append(pendingOffers.get(i));
         }
         return sb.toString();
     }
 
-    /** 从 {@link #exportState()} 的文本恢复；格式不对就保持载入时的普通局。 */
+    /** 完整校验后一次提交；失败不清空当前候选、选择或撤销记录。 */
     public boolean importState(String text) {
-        if (text == null || text.isEmpty()) {
-            return false;
-        }
+        if (text == null || text.length() > 128) return false;
         String[] parts = text.split("\\|", -1);
-        if (parts.length < 8) {
-            return false;
+        if (parts.length != 8) return false;
+        for (int i = 3; i <= 6; i++) {
+            if (!"0".equals(parts[i]) && !"1".equals(parts[i])) return false;
         }
         try {
-            phase = Phase.valueOf(parts[0]);
-            placed = Integer.parseInt(parts[1]);
-            declaredOffers = Integer.parseInt(parts[2]);
-            swapDecided = "1".equals(parts[3]);
-            swapAccepted = "1".equals(parts[4]);
-            awaitingFourth = "1".equals(parts[5]);
-            openingFinished = "1".equals(parts[6]);
-            resumed = false;
-            offers.clear();
-            pendingOffers.clear();
+            Phase next = Phase.valueOf(parts[0]);
+            int count = Integer.parseInt(parts[1]);
+            int declared = Integer.parseInt(parts[2]);
+            boolean decided = parts[3].equals("1"), accepted = parts[4].equals("1");
+            boolean waiting = parts[5].equals("1"), finished = parts[6].equals("1");
+            List<Integer> parsed = new ArrayList<>();
             if (!parts[7].isEmpty()) {
-                for (String item : parts[7].split(",")) {
+                for (String item : parts[7].split(",", -1)) {
                     int cell = Integer.parseInt(item);
-                    offers.add(cell);
-                    pendingOffers.add(cell);
+                    if (cell < 0 || cell >= board.rows() * board.cols() || parsed.contains(cell)
+                            || parsed.size() >= TARAGUCHI_OFFERS) return false;
+                    int r = cell / board.cols(), c = cell % board.cols();
+                    if (!board.isEmpty(r, c) || symmetricToExisting(r, c, parsed)
+                            || (mode.isRenju() && RenjuReferee.checkForbidden(board, r, c).isForbidden())) return false;
+                    parsed.add(cell);
                 }
             }
+            if (accepted && !decided || !validStage(next, count, declared, decided, waiting, finished, parsed.size())) return false;
+            phase = next;
+            placed = count;
+            declaredOffers = declared;
+            swapDecided = decided;
+            swapAccepted = accepted;
+            awaitingFourth = waiting;
+            openingFinished = finished;
+            resumed = finished;
+            firstChoice = secondChoice = null;
+            pendingOffers.clear();
+            pendingOffers.addAll(parsed);
             snapshots.clear();
+            beforeFourth = waiting ? snapshot() : null;
             return true;
-        } catch (RuntimeException e) {
+        } catch (IllegalArgumentException invalid) {
             return false;
         }
+    }
+
+    private boolean validStage(Phase next, int count, int declared, boolean decided,
+                               boolean waiting, boolean finished, int size) {
+        if (count < 0 || count > 2 || declared < 0 || declared > SOOSORV_MAX_OFFERS) return false;
+        if (waiting && (mode != OpeningMode.RIF_THREE_SWAP_FIVE_TWO || next != Phase.NORMAL)) return false;
+        if (finished != (next == Phase.NORMAL && !waiting)) return false;
+        boolean needsDeclaration = next == Phase.SO_SWAP2 || next == Phase.SO_OFFERS || next == Phase.SO_CHOOSE;
+        if (declared != 0 && !(needsDeclaration || finished && mode == OpeningMode.SOOSORV_8)) return false;
+        if (needsDeclaration && declared == 0) return false;
+        if (finished) return count == 0 && size == 0 && (!decided || mode.isRenju() && mode.hasOpening());
+        OpeningMode required = switch (next) {
+            case PLACE_THREE, CHOOSE, ADD_TWO, FIRST_CHOOSE -> OpeningMode.SWAP2;
+            case NORMAL, OPENING, SWAP3, FIFTH_PLACE, FIFTH_REMOVE -> OpeningMode.RIF_THREE_SWAP_FIVE_TWO;
+            case SO_OPEN, SO_SWAP1, SO_FOURTH, SO_DECLARE, SO_SWAP2, SO_OFFERS, SO_CHOOSE -> OpeningMode.SOOSORV_8;
+            default -> OpeningMode.TARAGUCHI_10;
+        };
+        if (mode != required) return false;
+        boolean afterSwap = switch (next) {
+            case NORMAL, FIFTH_PLACE, FIFTH_REMOVE, T_OPEN2, T_OPEN3, T_OPEN4, T_CHOOSE_FIFTH,
+                    T_FIFTH_ONE, T_TEN_PLACE, T_TEN_CHOOSE, SO_FOURTH, SO_DECLARE, SO_OFFERS, SO_CHOOSE -> true;
+            default -> false;
+        };
+        if (decided != afterSwap) return false;
+        boolean validCounts = switch (next) {
+            case PLACE_THREE, OPENING, SO_OPEN -> size == 0;
+            case ADD_TWO -> size == 0 && count < 2;
+            case FIFTH_PLACE -> count == size && size < 2;
+            case FIFTH_REMOVE -> count == 2 && size == 2;
+            case SO_OFFERS -> count == 0 && size < declared;
+            case SO_CHOOSE -> count == 0 && size == declared;
+            case T_TEN_PLACE -> count == 0 && size < TARAGUCHI_OFFERS;
+            case T_TEN_CHOOSE -> count == 0 && size == TARAGUCHI_OFFERS;
+            default -> count == 0 && size == 0;
+        };
+        int stones = switch (next) {
+            case T_OPEN1 -> 0;
+            case PLACE_THREE, OPENING, SO_OPEN -> count;
+            case T_SWAP1, T_OPEN2 -> 1;
+            case T_SWAP2, T_OPEN3 -> 2;
+            case NORMAL, CHOOSE, SWAP3, SO_SWAP1, SO_FOURTH, T_SWAP3, T_OPEN4 -> 3;
+            case ADD_TWO -> 3 + count;
+            case FIRST_CHOOSE, T_SWAP5 -> 5;
+            default -> 4;
+        };
+        if (!validCounts || countStones() != stones || board.sideToMove() != (stones % 2 == 0 ? Piece.Kind.BLACK : Piece.Kind.WHITE)) return false;
+        int black = 0;
+        for (int r = 0; r < board.rows(); r++) for (int c = 0; c < board.cols(); c++) {
+            Piece piece = board.get(r, c);
+            if (piece != null && piece.kind() == Piece.Kind.BLACK) black++;
+        }
+        return black == (stones + 1) / 2;
     }
 
     /** 是否仍处于比赛开局阶段；{@code false} 时落子交回 {@link GomokuPlacement}。 */
@@ -402,6 +455,17 @@ public final class OpeningFlow {
         return phase;
     }
 
+    private long forbiddenRevision = -1;
+    private BitSet rawForbidden;
+
+    private BitSet forbiddenSnapshot() {
+        if (rawForbidden == null || forbiddenRevision != board.revision()) {
+            rawForbidden = RenjuReferee.forbiddenPoints(board);
+            forbiddenRevision = board.revision();
+        }
+        return (BitSet) rawForbidden.clone();
+    }
+
     /** 当前局面的禁手提示快照，点号为 row * cols + col。 */
     public BitSet forbiddenPoints() {
         Phase current = phase();
@@ -411,7 +475,7 @@ public final class OpeningFlow {
         }
         switch (current) {
             case NORMAL:
-                return RenjuReferee.forbiddenPoints(board);
+                return forbiddenSnapshot();
             case T_FIFTH_ONE:
             case FIFTH_PLACE:
             case T_TEN_PLACE:
@@ -421,7 +485,7 @@ public final class OpeningFlow {
                 return new BitSet(); // 摆前四手、交换、声明、选留点都不判禁手。
         }
         if (!mode.isRenju()) return new BitSet();
-        BitSet points = RenjuReferee.forbiddenPoints(board);
+        BitSet points = forbiddenSnapshot();
         for (int i = points.nextSetBit(0); i >= 0; i = points.nextSetBit(i + 1)) {
             int row = i / board.cols();
             int col = i % board.cols();
@@ -480,7 +544,7 @@ public final class OpeningFlow {
             case T_TEN_CHOOSE:
             case SO_OFFERS:
             case SO_CHOOSE:
-                return offers.size();
+                return pendingOffers.size();
             default:
                 return 0;
         }
@@ -616,7 +680,7 @@ public final class OpeningFlow {
             case T_FIFTH_ONE:
                 return "黑方，下在 9×9 里";
             case T_TEN_PLACE:
-                return "放第 " + (offers.size() + 1) + "/" + TARAGUCHI_OFFERS + " 个打点";
+                return "放第 " + (pendingOffers.size() + 1) + "/" + TARAGUCHI_OFFERS + " 个打点";
             case T_TEN_CHOOSE:
                 return "请点选要保留的打点";
             case SO_OPEN:
@@ -629,7 +693,7 @@ public final class OpeningFlow {
             case SO_DECLARE:
                 return "请声明打点数（1..8）";
             case SO_OFFERS:
-                return "放第 " + (offers.size() + 1) + "/" + declaredOffers + " 个打点";
+                return "放第 " + (pendingOffers.size() + 1) + "/" + declaredOffers + " 个打点";
             case SO_CHOOSE:
                 return "请点选要保留的打点";
             case NORMAL:
@@ -666,11 +730,6 @@ public final class OpeningFlow {
         openingFinished = true;
         resumed = true;
         placed = 0;
-        cand1Row = -1;
-        cand1Col = -1;
-        cand2Row = -1;
-        cand2Col = -1;
-        offers.clear();
         pendingOffers.clear();
         snapshots.clear();
     }
@@ -777,7 +836,6 @@ public final class OpeningFlow {
         }
         enterPhase(Phase.T_TEN_PLACE);
         placed = 0;
-        offers.clear();
         return record(before, Result.recorded());
     }
 
@@ -818,24 +876,22 @@ public final class OpeningFlow {
         if (phase != Phase.FIFTH_REMOVE) {
             return Result.rejected("当前不是五手两打的删子阶段");
         }
-        boolean isFirst = row == cand1Row && col == cand1Col;
-        boolean isSecond = row == cand2Row && col == cand2Col;
+        if (!inside(row, col) || pendingOffers.size() != 2) return Result.rejected("候选点无效");
+        boolean isFirst = row * board.cols() + col == pendingOffers.get(0);
+        boolean isSecond = row * board.cols() + col == pendingOffers.get(1);
         if (!isFirst && !isSecond) {
             return Result.rejected("请点选要删去的打点（只能是第五手的两个候选点之一）");
         }
-        int keepRow = isFirst ? cand2Row : cand1Row;
-        int keepCol = isFirst ? cand2Col : cand1Col;
+        int keep = pendingOffers.get(isFirst ? 1 : 0);
+        int keepRow = keep / board.cols(), keepCol = keep % board.cols();
         board.set(keepRow, keepCol, pieceOf(Piece.Kind.BLACK));
         board.setSideToMove(Piece.Kind.WHITE);
         board.mergeLastChanges(2);
+        board.markPlayed(keepRow, keepCol);
         pendingOffers.clear();
         enterPhase(Phase.NORMAL);
         openingFinished = true;
         placed = 0;
-        cand1Row = -1;
-        cand1Col = -1;
-        cand2Row = -1;
-        cand2Col = -1;
         return Result.changed();
     }
 
@@ -859,14 +915,14 @@ public final class OpeningFlow {
             return Result.rejected("坐标越界");
         }
         int keep = row * board.cols() + col;
-        if (!offers.contains(keep)) {
+        if (!pendingOffers.contains(keep)) {
             return Result.rejected("请点选要保留的打点（只能是刚放下的打点之一）");
         }
         board.set(row, col, pieceOf(Piece.Kind.BLACK));
         board.setSideToMove(Piece.Kind.WHITE);
         board.mergeLastChanges(2);
+        board.markPlayed(row, col);
         pendingOffers.clear();
-        offers.clear();
         enterPhase(Phase.NORMAL);
         openingFinished = true;
         placed = 0;
@@ -942,6 +998,7 @@ public final class OpeningFlow {
         board.set(row, col, pieceOf(side));
         board.setSideToMove(opposite(side));
         board.mergeLastChanges(2);
+        board.markPlayed(row, col);
         placed++;
         if (phase == Phase.PLACE_THREE && placed >= 3) {
             enterPhase(Phase.CHOOSE);
@@ -968,6 +1025,7 @@ public final class OpeningFlow {
         board.set(row, col, pieceOf(side));
         board.setSideToMove(opposite(side));
         board.mergeLastChanges(2);
+        board.markPlayed(row, col);
         return Result.changed();
     }
 
@@ -1018,6 +1076,7 @@ public final class OpeningFlow {
         board.set(row, col, pieceOf(side));
         board.setSideToMove(opposite(side));
         board.mergeLastChanges(2);
+        board.markPlayed(row, col);
         enterPhase(Phase.SO_DECLARE);
         placed = 0;
         return Result.changed();
@@ -1076,6 +1135,7 @@ public final class OpeningFlow {
         board.set(row, col, pieceOf(side));
         board.setSideToMove(opposite(side));
         board.mergeLastChanges(2);
+        board.markPlayed(row, col);
         enterPhase(Phase.T_SWAP5);
         placed = 0;
         return Result.changed();
@@ -1103,7 +1163,6 @@ public final class OpeningFlow {
             }
         }
         pendingOffers.add(row * board.cols() + col);
-        offers.add(row * board.cols() + col);
         if (pendingOffers.size() >= target) {
             enterPhase(phase == Phase.T_TEN_PLACE ? Phase.T_TEN_CHOOSE : Phase.SO_CHOOSE);
             placed = 0;
@@ -1133,12 +1192,8 @@ public final class OpeningFlow {
         pendingOffers.add(row * board.cols() + col);
         placed = pendingOffers.size();
         if (placed == 1) {
-            cand1Row = row;
-            cand1Col = col;
             return Result.recorded();
         }
-        cand2Row = row;
-        cand2Col = col;
         enterPhase(Phase.FIFTH_REMOVE);
         return Result.recorded();
     }
@@ -1194,13 +1249,12 @@ public final class OpeningFlow {
         if (rifFourthPending) {
             // 白 4 由正式落子路径完成，盘面到位后由 sync() 切到五手两打
             awaitingFourth = true;
+            beforeFourth = snapshot();
         }
         if (next == Phase.NORMAL && !rifFourthPending) {
             openingFinished = true;
         }
-        if (next == Phase.SO_OFFERS) {
-            offers.clear();
-        }
+
         return record(before, Result.recorded());
     }
 
@@ -1263,13 +1317,8 @@ public final class OpeningFlow {
         openingFinished = false;
         resumed = false;
         declaredOffers = 0;
-        offers.clear();
         pendingOffers.clear();
         snapshots.clear();
-        cand1Row = -1;
-        cand1Col = -1;
-        cand2Row = -1;
-        cand2Col = -1;
         if (mode == OpeningMode.SWAP2) {
             phase = Phase.PLACE_THREE;
         } else if (mode == OpeningMode.RIF_THREE_SWAP_FIVE_TWO) {
@@ -1288,6 +1337,8 @@ public final class OpeningFlow {
     /** RIF 白 4 由正式落子路径完成：盘面凑够 4 子就把阶段推进到五手两打。 */
     private void sync() {
         if (awaitingFourth && countStones() >= 4) {
+            if (beforeFourth != null) snapshots.add(beforeFourth);
+            beforeFourth = null;
             awaitingFourth = false;
             placed = 0;
             enterPhase(Phase.FIFTH_PLACE);
@@ -1313,13 +1364,13 @@ public final class OpeningFlow {
                 cells[r * board.cols() + c] = board.get(r, c);
             }
         }
-        int[] offerCopy = new int[offers.size()];
-        for (int i = 0; i < offers.size(); i++) {
-            offerCopy[i] = offers.get(i);
+        int[] offerCopy = new int[pendingOffers.size()];
+        for (int i = 0; i < pendingOffers.size(); i++) {
+            offerCopy[i] = pendingOffers.get(i);
         }
         return new Snapshot(cells, board.sideToMove(), phase, placed, secondChoice, firstChoice,
                 swapAccepted, swapDecided, awaitingFourth, openingFinished, resumed,
-                cand1Row, cand1Col, cand2Row, cand2Col, offerCopy, declaredOffers);
+                offerCopy, declaredOffers, board.playedCells());
     }
 
     private void restore(Snapshot s) {
@@ -1337,6 +1388,7 @@ public final class OpeningFlow {
             board.setSideToMove(s.side);
         }
         board.clearHistory(); // 开局撤销由快照负责，棋盘不需要逐点历史
+        board.restoreOpeningPrefix(s.moves);
         phase = s.phase;
         placed = s.placed;
         secondChoice = s.secondChoice;
@@ -1344,17 +1396,12 @@ public final class OpeningFlow {
         swapAccepted = s.swapAccepted;
         swapDecided = s.swapDecided;
         awaitingFourth = s.awaitingFourth;
+        beforeFourth = awaitingFourth ? s : null;
         openingFinished = s.openingFinished;
         resumed = s.resumed;
-        cand1Row = s.cand1Row;
-        cand1Col = s.cand1Col;
-        cand2Row = s.cand2Row;
-        cand2Col = s.cand2Col;
         declaredOffers = s.declaredOffers;
-        offers.clear();
         pendingOffers.clear();
         for (int cell : s.offers) {
-            offers.add(cell);
             pendingOffers.add(cell);
         }
     }

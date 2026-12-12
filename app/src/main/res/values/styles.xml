@@ -28,6 +28,13 @@
         <item name="android:textAllCaps">false</item>
     </style>
 
+    <style name="QiYiButton.Tool">
+        <item name="android:background">?attr/selectableItemBackgroundBorderless</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:padding">2dp</item>
+        <item name="android:textSize">13sp</item>
+    </style>
+
     <style name="QiYiButton.Primary">
         <item name="android:background">@drawable/bg_button_primary</item>
         <item name="android:textColor">@color/btn_text_on_dark_selector</item>

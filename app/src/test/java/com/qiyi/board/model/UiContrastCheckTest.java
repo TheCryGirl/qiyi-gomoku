@@ -339,6 +339,12 @@ public class UiContrastCheckTest {
         assertContrast("桌面标题", colors, "gold_text", "wood_dark");
         assertContrast("状态行文字", colors, "cream_text", "wood_dark");
         assertContrast("棋盘木框金边", colors, "gold_line", "wood_mid");
+        assertContrast("日间标题", colors, "day_ink", "table_felt");
+        assertContrast("日间摘要", colors, "btn_primary_fill", "day_card");
+        assertContrast("夜间标题", colors, "night_ink", "night_felt");
+        assertContrast("夜间摘要", colors, "night_accent", "panel_bg");
+        assertContrast("夜间连续", colors, "night_accent", "night_action");
+        assertContrast("夜间分析", colors, "night_felt", "night_accent");
     }
 
     @Test
@@ -428,7 +434,10 @@ public class UiContrastCheckTest {
         // 入口现在只做分派（手动那一轮 = startSearch(true)），说明在真正的搜索编排里 —— 
         // 两段都要查，缺一段就等于入口没有不可用说明。
         String analyze = methodBodyNoComments(source, "private void onAnalyze()");
-        String search = methodBodyNoComments(source, "private void startSearch(boolean manual)");
+        String single = methodBodyNoComments(source, "private void startSearch(boolean manual)");
+        assertTrue("单次分析不能自动开启跟随", single.contains("startSearch(manual, false)"));
+        String search = methodBodyNoComments(source, "private void startSearch(boolean manual, boolean continuous)");
+        assertTrue("连续分析必须显式开启", search.contains("follow.startManual(position, continuous &&"));
         assertTrue("「分析」入口必须走到真正的搜索编排", analyze.contains("startSearch(true)"));
         assertTrue("分析时仍要说明引擎不可用原因",
                 search.contains("unavailableReason()"));
