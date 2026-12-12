@@ -732,6 +732,7 @@ public final class OpeningFlow {
 
     /** 回到该模式的开局初始状态并清盘（正式对局模式下等同于清盘）。 */
     public void reset() {
+        if (mode.hasOpening()) board.setPlayMode(PlayMode.RULE_BASED);
         board.reset();
         board.clearHistory();
         enterInitialPhase();

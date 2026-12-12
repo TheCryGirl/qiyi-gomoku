@@ -1362,7 +1362,9 @@ public class MainActivity extends AppCompatActivity implements BoardView.OnBoard
         new AlertDialog.Builder(this)
                 .setTitle("清空棋盘")
                 .setMessage(currentKind == BoardKind.XIANGQI
-                        ? "将移除全部棋子（可撤销）。" : "将移除全部落子（可撤销）。")
+                        ? "将移除全部棋子（可撤销）。" : openingMode.hasOpening()
+                        ? "将清空棋盘和开局历史，回到比赛开局第一手。此操作不可撤销。"
+                        : "将移除全部落子（可撤销）。")
                 .setNegativeButton("取消", null)
                 .setPositiveButton("清空", (d, w) -> {
                     if (!allowBoardEditing()) return;
@@ -1370,13 +1372,22 @@ public class MainActivity extends AppCompatActivity implements BoardView.OnBoard
                     if (currentKind == BoardKind.XIANGQI) {
                         xiangqi.clearAll();
                     } else {
-                        gomoku.reset();
-                        openingFlow = new OpeningFlow(gomoku, openingMode);
-                        if (openingMode.hasOpening()) openingFlow.restartOpening();
+                        resetGomokuPosition();
                     }
                     onBoardEdited();
                 })
                 .show();
+    }
+
+    private void resetGomokuPosition() {
+        if (openingMode.hasOpening()) {
+            openingFlow.restartOpening();
+            setPaletteExpanded(false);
+        } else {
+            // 普通摆棋保留工具栏和棋盘自身的整盘撤销记录。
+            gomoku.reset();
+            openingFlow = new OpeningFlow(gomoku, openingMode);
+        }
     }
 
     private void onReset() {
@@ -1384,9 +1395,7 @@ public class MainActivity extends AppCompatActivity implements BoardView.OnBoard
         if (currentKind == BoardKind.XIANGQI) {
             xiangqi.setupInitialPosition();
         } else {
-            gomoku.reset();
-            openingFlow = new OpeningFlow(gomoku, openingMode);
-            if (openingMode.hasOpening()) openingFlow.restartOpening();
+            resetGomokuPosition();
         }
         onBoardEdited();
     }
@@ -2208,9 +2217,7 @@ public class MainActivity extends AppCompatActivity implements BoardView.OnBoard
                 follow.abort();
                 arrows.clear();
                 clearBoardSelection();
-                gomoku.setPlayMode(PlayMode.RULE_BASED);
-                setPaletteExpanded(false);
-                openingFlow.restartOpening();
+                resetGomokuPosition();
                 persistBoard();
                 dismissDialog();
                 syncPositionHighlights();

@@ -154,6 +154,12 @@ foreach ($entry in 'private void togglePalette()', 'private boolean allowBoardEd
     Check "Gate unfinished openings $entry" ((Get-MethodBody $main $entry).Contains('openingFlow.openingInProgress()')) 'includes RIF white fourth'
 }
 Check 'Protect malformed opening state' ((Get-MethodBody $main 'private void restoreState()').Contains('recoverLegacyRif(') -and (Get-MethodBody $main 'private void persistBoard()') -match '(?s)if \(protectArchive\) return;.*saveOpeningState') 'never overwrite invalid state on pause'
+foreach ($entry in 'private void onClear()', 'private void onReset()', 'private void showSettingsDialog()') {
+    Check "Consistent reset $entry" ((Get-MethodBody $main $entry).Contains('resetGomokuPosition()')) 'common setup exit for tournament resets'
+}
+Check 'Tournament reset closes palette' ((Get-MethodBody $main 'private void resetGomokuPosition()') -match '(?s)openingMode.hasOpening\(\).*restartOpening\(\).*setPaletteExpanded\(false\)') 'no stale setup controls'
+Check 'Tournament clear warning' ((Get-MethodBody $main 'private void onClear()') -match '(?s)openingMode.hasOpening\(\).*不可撤销') 'explicit loss of opening history'
+Check 'Restored tournament in rule mode' ((Get-MethodBody $main 'private void restoreState()') -match 'openingFlow.openingInProgress\(\) \? PlayMode.RULE_BASED') 'reject old free setup during opening'
 Check 'Single vertical scroll owner' ($layout.SelectNodes('//ScrollView//ScrollView').Count -eq 0) 'large text and review share a viewport'
 Check 'Review does not restart analysis' ((Get-MethodBody $main 'private void toggleResultPanel()') -notmatch 'startSearch|stopRunningSearch|onAnalyze') 'presentation only'
 Check 'Manual vs continuous analysis' ($main.Contains('startManual(position, continuous &&') -and $main.Contains('startSearch(true, true)') -and $main.Contains('startSearch(manual, false)')) 'independent inputs'

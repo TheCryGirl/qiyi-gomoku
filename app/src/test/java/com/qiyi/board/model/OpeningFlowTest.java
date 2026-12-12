@@ -110,6 +110,34 @@ public class OpeningFlowTest {
         assertFalse(f.recoverLegacyRif("FIFTH_REMOVE|2|0|1|1|0|0|"));
     }
 
+    @Test public void setupResetReturnsToRulePlayAndCanConfirmRifFourth() {
+        OpeningFlow f = rifAtFifthPlace();
+        assertTrue(f.tap(1, 2).ok());
+        assertTrue(f.tap(1, 3).ok());
+        assertTrue(f.tap(1, 2).ok());
+        board.setPlayMode(PlayMode.FREE_SETUP);
+        f.restartOpening();
+        assertEquals(PlayMode.RULE_BASED, board.playMode());
+        assertFalse(board.canUndo());
+        assertTrue(f.tap(7, 7).ok());
+        assertTrue(f.tap(6, 6).ok());
+        assertTrue(f.tap(5, 5).ok());
+        assertTrue(f.swap().ok());
+        GomokuPlacement placement = new GomokuPlacement(board);
+        placement.tap(0, 0, null);
+        placement.tap(0, 0, null);
+        assertEquals(OpeningFlow.Phase.FIFTH_PLACE, f.phase());
+    }
+
+    @Test public void resettingNonTournamentDoesNotExitSetup() {
+        for (OpeningMode mode : new OpeningMode[]{OpeningMode.RENJU, OpeningMode.FREESTYLE}) {
+            OpeningFlow f = flow(mode);
+            board.setPlayMode(PlayMode.FREE_SETUP);
+            f.restartOpening();
+            assertEquals(PlayMode.FREE_SETUP, board.playMode());
+        }
+    }
+
     @Test public void fourthMustBeConfirmedWhiteNotAnEdit() {
         OpeningFlow f = rifAtSwap3();
         assertTrue(f.swap().ok());
