@@ -13,17 +13,24 @@
 
 ## 版本
 
-当前源码对应 **2.1.0**（`versionCode 11`），包名 `com.qiyi.gomoku`，minSdk 29 / targetSdk 35，仅 arm64-v8a。
+当前源码对应 **2.1.1**（`versionCode 12`），包名 `com.qiyi.gomoku`，minSdk 29 / targetSdk 35，仅 arm64-v8a。
+
+## 2.1.1 棋谱、撤销与终局
+
+- 保存棋盘和开局阶段时一起保存可核验的落子和决定。重启后按当时规则在副本上重放，盘面、轮次和开局阶段吻合才恢复棋谱、末手和撤销。交换、选色和打点可撤销，棋谱按实际落子编号。
+- 旧静态棋盘不推断顺序。摆棋或换边后从下一手正式落子重新计数。预选、摆棋编辑栈和清盘前快照不跨重启。存档校验失败会提示并暂停覆盖，核实后可在设置中决定是否替换。
+- 成五的棋子显示内圈，终局时自动结束跟随，不再预选空点。无禁手长连算胜，连珠黑方须恰好五连。双方都已成五的摆棋局面不指定胜方。满盘无连五时停止送算。撤销胜着可继续下。
+- 滑动和多指操作取消本次点击。引擎启动卡住时可停止并重试。切后台后复盘面板同步结束跟随。比赛开局的不可撤销重开操作需确认。
 
 ## 试用包
 
-源码树不包含 APK、Rapfi 二进制和权重。Release [`v2.1.0`](https://github.com/TheCryGirl/qiyi-gomoku/releases/tag/v2.1.0) 附带本分支构建的调试签名 APK，内含 Rapfi 与权重，仅供本地试用，尚未在真机上验收。Release `v1.3.0` 对应 1.x。
+2.1.1 提供源码，本地调试签名试用包尚未在真机上验收。Git 记录不含 APK、Rapfi 二进制和权重。上版 Release [`v2.1.0`](https://github.com/TheCryGirl/qiyi-gomoku/releases/tag/v2.1.0) 附有 2.1.0 安装包。Release `v1.3.0` 对应 1.x。
 
 2.1.0 对比赛开局的底盘执行可达性校验，有历史时可从选择弹窗继续撤销；损坏盘面不会自动覆盖原档。
 
 ## 构建
 
-需要本机已装的 JDK 17、Android SDK 35 和 Gradle 8.11。仓库没有提交 Gradle Wrapper，也不要直接照抄作者电脑上的 `org.gradle.java.home`：
+本地验证使用 JDK 17、Android SDK 35 和 Gradle 8.11.1。仓库不含 Gradle Wrapper。用 `JAVA_HOME` 指定 JDK，并通过 `ANDROID_HOME` 或本地 `local.properties` 设置 SDK 路径。以下离线命令需要本机已缓存项目依赖。
 
 ```powershell
 $env:JAVA_HOME = '<你的 JDK 17>'

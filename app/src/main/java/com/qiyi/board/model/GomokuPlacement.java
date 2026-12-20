@@ -116,13 +116,12 @@ public final class GomokuPlacement {
             clearPending();
             return new Result(Result.Kind.IGNORED, row, col);
         }
+        // 终局后第一击也不再显示无法确认的预选。自由摆棋仍允许编辑。
+        if (board.playMode() == PlayMode.RULE_BASED && board.hasFiveInARow()) {
+            clearPending();
+            return new Result(Result.Kind.IGNORED, row, col);
+        }
         if (hasPending() && pendingRow == row && pendingCol == col) {
-            // 第二下确认：终局后不再落子；仅在确认时检查禁手
-            if (board.playMode() == PlayMode.RULE_BASED && board.hasFiveInARow()) {
-                // 终局判定与棋盘同一口径：无禁手含长连，有禁手黑棋恰好五连、白棋五连及以上
-                clearPending();
-                return new Result(Result.Kind.IGNORED, row, col);
-            }
             if (piece.kind() == Piece.Kind.BLACK && board.rule() == GomokuRule.RENJU) {
                 ForbiddenVerdict verdict = board.checkForbidden(row, col);
                 if (verdict.isForbidden()) {

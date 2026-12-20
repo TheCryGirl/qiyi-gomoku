@@ -481,6 +481,9 @@ public final class PositionValidator {
                 return Result.fail("盘面上已经出现连成五子，该局面已是终局，继续分析没有意义。");
             }
         }
+        if (black + white == rows * cols) {
+            return Result.fail("棋盘已满，没有可分析的落点。");
+        }
         return Result.pass();
     }
 

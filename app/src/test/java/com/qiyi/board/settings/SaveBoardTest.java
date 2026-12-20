@@ -28,8 +28,11 @@ public class SaveBoardTest {
             throw new AssertionError(m);
         });
         SearchSettingsStore store = new SearchSettingsStore(prefs);
+        assertEquals("", store.gomokuHistory());
+        assertFalse(store.hasInvalidGomokuDataType());
         SearchSettingsStore.BoardWrite write = store.boardWrite("GOMOKU");
         write.saveGomokuCells("...|b");
+        write.saveGomokuHistory("history");
         write.saveGomokuRuleName("RENJU");
         write.saveGomokuPlayModeName("RULE_BASED");
         write.saveOpeningModeName("RENJU");
@@ -38,6 +41,7 @@ public class SaveBoardTest {
         write.apply();
         assertEquals(1, commits[0]);
         assertEquals("...|b", saved.get("gomoku.cells"));
+        assertEquals("history", store.gomokuHistory());
         assertEquals("RENJU", store.gomokuRuleName());
         assertEquals("RULE_BASED", store.gomokuPlayModeName());
         assertEquals("NORMAL", store.openingState());
@@ -46,5 +50,11 @@ public class SaveBoardTest {
         saved.put("search.mode", 11); saved.put("search.depth", "x");
         assertEquals(SearchSettings.DEFAULT_MODE, store.load().mode());
         assertEquals(SearchSettings.DEFAULT_DEPTH, store.load().depth());
+        assertFalse(store.hasInvalidGomokuDataType());
+        saved.put("gomoku.history", 7);
+        assertTrue(store.hasInvalidGomokuDataType());
+        saved.remove("gomoku.history");
+        saved.put("gomoku.cells", true);
+        assertTrue(store.hasInvalidGomokuDataType());
     }
 }

@@ -87,12 +87,14 @@ public class WarmEngineReuseTest {
         String classpath = new File(FakeEngineMain.class.getProtectionDomain()
                 .getCodeSource().getLocation().toURI()).getPath();
         String mainClass = FakeEngineMain.class.getName();
+        // 管道测试只需读写文本，避免每次启动都按宿主机总内存分配默认堆。
+        String vm = " -Xms8m -Xmx64m -XX:+UseSerialGC";
         String script;
         if (windows) {
-            script = "@echo off\r\nchcp 65001 >nul\r\n\"" + java + "\" -cp \"" + classpath + "\" "
+            script = "@echo off\r\nchcp 65001 >nul\r\n\"" + java + "\"" + vm + " -cp \"" + classpath + "\" "
                     + mainClass + " " + protocol + "\r\n";
         } else {
-            script = "#!/bin/sh\nexec '" + java + "' -cp '" + classpath + "' '" + mainClass + "' "
+            script = "#!/bin/sh\nexec '" + java + "'" + vm + " -cp '" + classpath + "' '" + mainClass + "' "
                     + protocol + "\n";
         }
         File file = dir.newFile(windows ? "engine-" + protocol + ".cmd" : "engine-" + protocol + ".sh");
@@ -161,6 +163,95 @@ public class WarmEngineReuseTest {
     }
 
     // —— 用例 ——
+
+    private void awaitCommand(String command) throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (!commands().contains(command)) {
+            assertTrue("未等到命令 " + command, System.nanoTime() < deadline);
+            Thread.sleep(10);
+        }
+    }
+
+    private void stopDuringStartup(AbstractEngineBridge engine, SearchRequest first,
+                                   SearchRequest next, String command, String move) throws Exception {
+        File silent = dir.newFile("silent");
+        engine.setHandshakeTimeoutMillis(30_000);
+        try {
+            Recorder abandoned = new Recorder();
+            StopToken token = engine.search(first, abandoned);
+            awaitCommand(command);
+            assertTrue(silent.delete()); // 仅让下一个进程恢复正常
+            token.stop();
+            Recorder retry = new Recorder();
+            engine.search(next, retry);
+            assertTrue("重试仍被旧握手堵住", retry.awaitFinished(5_000));
+            assertFalse(retry.error, retry.failed);
+            assertEquals(move, retry.last.bestMove());
+            assertEquals(next.requestToken(), retry.last.requestToken());
+            assertEquals(2, processCount());
+            assertTrue(abandoned.progress.isEmpty());
+            assertEquals(1L, abandoned.finished.getCount());
+        } finally {
+            engine.shutdown();
+        }
+    }
+
+    @Test public void stopDuringUciStartupUnblocksRetry() throws Exception {
+        stopDuringStartup(new PikafishEngine(fakeEngine("pikafish"), dir.getRoot(), weight()),
+                xiangqiRequest(101), xiangqiRequest(102), "isready", "b0b1");
+    }
+
+    @Test public void stopDuringRapfiBarrierUnblocksRetry() throws Exception {
+        stopDuringStartup(new RapfiEngine(fakeEngine("rapfi"), dir.getRoot(), 15),
+                gomokuRequest(103, GomokuRule.FREESTYLE), gomokuRequest(104, GomokuRule.FREESTYLE),
+                "ABOUT", "9,6");
+    }
+
+    @Test public void stopAfterPrewarmHandoffAlsoUnblocksRetry() throws Exception {
+        File silent = dir.newFile("silent");
+        PikafishEngine engine = new PikafishEngine(fakeEngine("pikafish"), dir.getRoot(), weight());
+        engine.setHandshakeTimeoutMillis(30_000);
+        try {
+            engine.search(xiangqiRequest(-1), new Recorder());
+            awaitCommand("isready");
+            Recorder abandoned = new Recorder();
+            StopToken active = engine.search(xiangqiRequest(106), abandoned);
+            active.stop();
+            assertTrue(silent.delete());
+            Recorder retry = new Recorder();
+            engine.search(xiangqiRequest(107), retry);
+            assertTrue("被取消的预热不应阻塞新搜索", retry.awaitFinished(5_000));
+            assertFalse(retry.error, retry.failed);
+            assertEquals(107L, retry.last.requestToken());
+            assertEquals(2, processCount());
+            assertEquals(1L, abandoned.finished.getCount());
+        } finally {
+            engine.shutdown();
+        }
+    }
+
+    @Test public void analysisTakesOverCompatiblePrewarmDuringStartup() throws Exception {
+        File loading = dir.newFile("loading");
+        PikafishEngine engine = new PikafishEngine(fakeEngine("pikafish"), dir.getRoot(), weight());
+        try {
+            Recorder warmup = new Recorder();
+            engine.search(xiangqiRequest(-1), warmup);
+            awaitCommand("isready");
+            Recorder search = new Recorder();
+            engine.search(xiangqiRequest(105), search);
+            // 跨过一次握手轮询，验证切换请求没有中止兼容的预热。
+            Thread.sleep(350);
+            assertTrue(loading.delete());
+            assertTrue(search.awaitFinished(5_000));
+            assertFalse(search.error, search.failed);
+            assertEquals(105L, search.last.requestToken());
+            assertTrue(warmup.progress.isEmpty());
+            assertEquals(1, processCount());
+            assertEquals(1, Collections.frequency(commands(), "go depth 8"));
+        } finally {
+            engine.shutdown();
+        }
+    }
 
     @Test public void closedChannelCannotStartLateAfterBackgroundRelease() throws Exception {
         EngineChannel channel = new EngineChannel(new EngineProcess(fakeEngine("pikafish"), dir.getRoot(), null));
@@ -266,8 +357,10 @@ public class WarmEngineReuseTest {
                     recorder.error.contains("握手失败"));
             assertEquals(1, processCount());
 
-            // 引擎恢复正常后，同一桥必须能重新分析
+            // 恢复阶段会重新拉起 Java 子进程，不沿用首轮注入故障的极短超时。
+            // 仍须在 run() 的有界等待内验证新进程的真实输出。
             assertTrue(new File(dir.getRoot(), "silent").delete());
+            engine.setHandshakeTimeoutMillis(10_000);
             Recorder retry = run(engine, gomokuRequest(32L, GomokuRule.FREESTYLE));
             assertEquals("9,6", retry.last.bestMove());
             assertEquals(2, processCount());

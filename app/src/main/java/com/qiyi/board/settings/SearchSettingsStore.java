@@ -21,6 +21,7 @@ public final class SearchSettingsStore {
     private static final String KEY_BOARD = "ui.board_kind";
     private static final String KEY_FEN = "xiangqi.fen";
     private static final String KEY_GOMOKU = "gomoku.cells";
+    private static final String KEY_GOMOKU_HISTORY = "gomoku.history";
     /** 五子棋规则名（GomokuRule.name()）。默认「无禁手」。 */
     private static final String KEY_GOMOKU_RULE = "gomoku.rule";
     /** 比赛开局模式名（OpeningMode.name()）。默认无禁手。 */
@@ -55,6 +56,7 @@ public final class SearchSettingsStore {
         public void saveXiangqiFen(String fen) { editor.putString(KEY_FEN, fen); }
         public void saveXiangqiPlayModeName(String mode) { editor.putString(KEY_XIANGQI_PLAY_MODE, mode); }
         public void saveGomokuCells(String cells) { editor.putString(KEY_GOMOKU, cells); }
+        public void saveGomokuHistory(String history) { editor.putString(KEY_GOMOKU_HISTORY, history); }
         public void saveGomokuRuleName(String rule) { editor.putString(KEY_GOMOKU_RULE, rule); }
         public void saveGomokuPlayModeName(String mode) { editor.putString(KEY_GOMOKU_PLAY_MODE, mode); }
         public void saveOpeningModeName(String name) { editor.putString(KEY_OPENING_MODE, name); }
@@ -123,6 +125,23 @@ public final class SearchSettingsStore {
 
     public String gomokuCells() {
         return readString(KEY_GOMOKU, null);
+    }
+
+    public String gomokuHistory() {
+        return readString(KEY_GOMOKU_HISTORY, "");
+    }
+
+    /** 缺少旧版未保存的字段属正常情况。错误类型则须暂停自动保存，避免静默覆盖。 */
+    public boolean hasInvalidGomokuDataType() {
+        try {
+            for (String key : new String[]{KEY_GOMOKU, KEY_GOMOKU_HISTORY, KEY_OPENING_MODE,
+                    KEY_OPENING_STATE, KEY_GOMOKU_RULE, KEY_GOMOKU_PLAY_MODE}) {
+                prefs.getString(key, null);
+            }
+            return false;
+        } catch (ClassCastException invalid) {
+            return true;
+        }
     }
 
     public void saveGomokuCells(String encoded) {

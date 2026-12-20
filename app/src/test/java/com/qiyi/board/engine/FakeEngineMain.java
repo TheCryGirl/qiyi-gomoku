@@ -16,7 +16,8 @@ import java.nio.charset.StandardCharsets;
  * <p>行为由工作目录里的标记文件控制：
  * <ul>
  *   <li>{@code hold}：第一轮搜索只给进度、不给终局，等停止命令（模拟「正在搜索中」）；</li>
- *   <li>{@code silent}：永不回应 {@code ABOUT}（模拟握手/屏障超时）；</li>
+ *   <li>{@code silent}：永不回应 {@code ABOUT} 或 {@code isready}（模拟握手超时）；</li>
+ *   <li>{@code loading}：等待测试放行，模拟仍在加载权重的进程；</li>
  *   <li>{@code drop-barrier-once}：每次搜索结束后吞掉第一条 {@code ABOUT}
  *       （模拟 Rapfi 的 thinking 窗口把普通命令丢掉）。</li>
  * </ul>
@@ -64,6 +65,11 @@ public final class FakeEngineMain {
                         continue;
                     }
                     if ("isready".equals(cmd)) {
+                        if (silent) continue;
+                        long deadline = System.nanoTime() + 10_000_000_000L;
+                        while (new File("loading").isFile() && System.nanoTime() < deadline) {
+                            Thread.sleep(10);
+                        }
                         out.println("readyok");
                         continue;
                     }

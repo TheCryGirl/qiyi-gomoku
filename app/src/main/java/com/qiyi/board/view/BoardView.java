@@ -8,6 +8,7 @@ import android.graphics.Path;
 import android.util.AttributeSet;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 
 import com.qiyi.board.model.ArrowSet;
 import com.qiyi.board.model.Board;
@@ -75,8 +76,10 @@ public final class BoardView extends View implements BoardGeometry {
     private Board board;
     private ArrowSet arrows;
     private OnBoardTouchListener touchListener;
+    private final BoardTap tap;
     private XiangqiHint hints;
     private BitSet forbiddenPoints;
+    private BitSet winningPoints;
     private int[] openingOffers = new int[0];
     private int lastCell = -1;
     private final Paint marker = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -109,12 +112,18 @@ public final class BoardView extends View implements BoardGeometry {
     /** 180° 视角（黑方在下）。只影响映射，不影响棋盘数据。 */
     private boolean flipped;
 
+    @Override protected void onDetachedFromWindow() {
+        tap.cancel();
+        super.onDetachedFromWindow();
+    }
+
     public BoardView(Context context) {
         this(context, null);
     }
 
     public BoardView(Context context, AttributeSet attrs) {
         super(context, attrs);
+        tap = new BoardTap(ViewConfiguration.get(context).getScaledTouchSlop());
         linePaint.setStyle(Paint.Style.STROKE);
         linePaint.setColor(COLOR_LINE);
 
@@ -138,6 +147,7 @@ public final class BoardView extends View implements BoardGeometry {
 
     /** 设置「第一击选中」的点；{@code has} 为 false 时清除。 */
     public void setSelection(boolean has, int row, int col) {
+        tap.cancel();
         this.hasSelection = has;
         this.selectedRow = row;
         this.selectedCol = col;
@@ -146,6 +156,7 @@ public final class BoardView extends View implements BoardGeometry {
 
     /** 设置「预选（待第二击确认）」的点；{@code has} 为 false 时清除。 */
     public void setPending(boolean has, int row, int col) {
+        tap.cancel();
         this.hasPending = has;
         this.pendingRow = row;
         this.pendingCol = col;
@@ -153,6 +164,7 @@ public final class BoardView extends View implements BoardGeometry {
     }
 
     public void setBoard(Board board) {
+        tap.cancel();
         this.board = board;
         invalidate();
     }
@@ -178,7 +190,13 @@ public final class BoardView extends View implements BoardGeometry {
         invalidate();
     }
 
+    public void setWinningPoints(BitSet points) {
+        winningPoints = points;
+        invalidate();
+    }
+
     public void setOnBoardTouchListener(OnBoardTouchListener listener) {
+        tap.cancel();
         this.touchListener = listener;
     }
 
@@ -192,6 +210,7 @@ public final class BoardView extends View implements BoardGeometry {
         if (this.flipped == flipped) {
             return;
         }
+        tap.cancel();
         this.flipped = flipped;
         invalidate();
     }
@@ -489,6 +508,12 @@ public final class BoardView extends View implements BoardGeometry {
                     canvas.translate(cx, cy);
                     canvas.drawCircle(0, 0, radius, piecePaint);
                     canvas.drawCircle(0, 0, radius, ring);
+                    if (winningPoints != null && winningPoints.get(r * board.cols() + c)) {
+                        // 内圈不遮挡末手红点。深色棋子用金色，浅色棋子用松绿色。
+                        hintPaint.setColor(black ? 0xFFFFD378 : 0xFF006754);
+                        hintPaint.setStrokeWidth(Math.max(1.5f, cell * .075f));
+                        canvas.drawCircle(0, 0, radius * .71f, hintPaint);
+                    }
                     canvas.translate(-cx, -cy);
                     piecePaint.setShader(null);
                     continue;
@@ -575,22 +600,39 @@ public final class BoardView extends View implements BoardGeometry {
 
     @Override
     public boolean onTouchEvent(MotionEvent event) {
-        if (board == null) {
+        if (board == null || !isEnabled()) {
+            tap.cancel();
             return false;
         }
-        switch (event.getActionMasked()) {
+        int action = event.getActionMasked();
+        if (event.getPointerCount() != 1 || action == MotionEvent.ACTION_CANCEL
+                || action == MotionEvent.ACTION_POINTER_DOWN || action == MotionEvent.ACTION_POINTER_UP) {
+            tap.cancel();
+            return true;
+        }
+        int id = event.getPointerId(0);
+        switch (action) {
             case MotionEvent.ACTION_DOWN:
+                tap.down(frame(), id, event.getX(), event.getY());
                 return true;
+            case MotionEvent.ACTION_MOVE:
             case MotionEvent.ACTION_UP:
-                int[] hit = locate(event.getX(), event.getY());
+                // 系统可能合并连续采样，不能漏掉抬手前已经滑出过的轨迹。
+                for (int i = 0; i < event.getHistorySize(); i++) {
+                    tap.move(id, event.getHistoricalX(i), event.getHistoricalY(i));
+                }
+                if (action == MotionEvent.ACTION_MOVE) {
+                    tap.move(id, event.getX(), event.getY());
+                    return true;
+                }
+                int[] hit = tap.up(frame(), id, event.getX(), event.getY());
                 if (hit != null) {
                     performClick();
                     if (touchListener != null) {
                         touchListener.onPointTapped(hit[0], hit[1]);
                     }
-                    return true;
                 }
-                return false;
+                return true;
             default:
                 return super.onTouchEvent(event);
         }

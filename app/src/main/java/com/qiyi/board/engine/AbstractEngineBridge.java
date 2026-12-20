@@ -69,6 +69,8 @@ public abstract class AbstractEngineBridge implements EngineBridge {
     private EngineChannel channel;
     /** 正在握手中、尚未发布的进程；{@link #shutdown()} 要能把它一起收掉。 */
     private EngineChannel openingChannel;
+    /** 等待本次握手的最新请求。仅在 lock 内读写，显式停止后不再转交。 */
+    private SearchSession openingOwner;
     /** 当前进程握手时的配置签名；与请求不符就要冷重启。 */
     private String channelSignature;
     /** 空闲释放的截止时刻。 */
@@ -305,6 +307,14 @@ public abstract class AbstractEngineBridge implements EngineBridge {
         SearchSession session = new SearchSession(token, request, callback);
         SearchSession toStop;
         synchronized (lock) {
+            // 用户开始正式分析时，允许它接手仍在加载的同配置预热。
+            // 已点过停止的启动必须回收，重试不应继承一次卡住的握手。
+            if (openingOwner != null) {
+                boolean compatible = openingOwner.isRunning() && !clearCacheRequested
+                        && java.util.Objects.equals(configSignature(openingOwner.request()),
+                                                    configSignature(request));
+                openingOwner = compatible ? session : null;
+            }
             if (pending != null) {
                 // 排队中的旧请求还没跑：交给 worker 线程统一上报「已被取代」
                 superseded.addLast(pending);
@@ -366,6 +376,7 @@ public abstract class AbstractEngineBridge implements EngineBridge {
             // 正在握手的进程同样要能立刻回收，否则退后台时它会活到握手超时
             opening = openingChannel;
             openingChannel = null;
+            openingOwner = null;
             activeSession = active;
             if (pending != null) {
                 dropped.add(pending);
@@ -584,6 +595,7 @@ public abstract class AbstractEngineBridge implements EngineBridge {
             // 发布之前先登记：shutdown() 要能把这个还在握手的进程直接收掉
             if (session.isAbandoned() || releaseGeneration != generation || releaseRequested) return null;
             openingChannel = fresh;
+            openingOwner = session;
         }
         try {
             fresh.open();
@@ -597,18 +609,22 @@ public abstract class AbstractEngineBridge implements EngineBridge {
             synchronized (lock) {
                 if (openingChannel == fresh) {
                     openingChannel = null;
+                    openingOwner = null;
                 }
             }
             closeChannel(fresh);
+            if (session.isStopping()) return null;
             throw e;
         }
         boolean publish;
         synchronized (lock) {
+            // 最后一条应答与停止可能同时发生，此时也不发布已撤销的进程。
+            publish = openingChannel == fresh && openingOwner != null && openingOwner.isRunning()
+                    && releaseGeneration == generation && !releaseRequested;
             if (openingChannel == fresh) {
                 openingChannel = null;
+                openingOwner = null;
             }
-            // 握手期间若已经发生过释放（退后台/销毁），绝不能把进程「复活」成常驻进程
-            publish = releaseGeneration == generation && !releaseRequested;
             if (publish) {
                 channel = fresh;
                 channelSignature = signature;
@@ -616,11 +632,17 @@ public abstract class AbstractEngineBridge implements EngineBridge {
             }
         }
         if (!publish) {
-            Log.i(TAG, engineId() + " 握手完成时已被要求释放，回收该进程");
             closeChannel(fresh);
-            throw new IOException("引擎已释放，本次分析未执行。");
+            return null;
         }
         return fresh;
+    }
+
+    /** 只中断冷启动，正常轮间同步和停止后的排空仍须读完各自的应答。 */
+    private boolean startupCancelled(EngineChannel ch) {
+        synchronized (lock) {
+            return openingChannel == ch && (openingOwner == null || !openingOwner.isRunning());
+        }
     }
 
     /** 创建引擎进程。分开成方法便于替换实现。 */
@@ -747,6 +769,7 @@ public abstract class AbstractEngineBridge implements EngineBridge {
             return false;
         }
         while (System.currentTimeMillis() < deadline) {
+            if (startupCancelled(ch)) return false;
             EngineChannel.Line line = ch.poll(Math.min(200,
                     Math.max(1, deadline - System.currentTimeMillis())));
             if (line == null) {
@@ -792,6 +815,7 @@ public abstract class AbstractEngineBridge implements EngineBridge {
         long deadline = System.currentTimeMillis() + timeoutMillis;
         List<String> seen = new ArrayList<>();
         while (true) {
+            if (startupCancelled(ch)) return "引擎启动已取消";
             long remaining = deadline - System.currentTimeMillis();
             if (remaining <= 0) {
                 return "等待 " + token + " 超时（" + timeoutMillis + "ms）。引擎输出：" + summarize(seen);

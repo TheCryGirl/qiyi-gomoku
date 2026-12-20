@@ -14,6 +14,14 @@
     <string name="rule_hint_renju">黑方禁手：三三、四四、长连；白方无禁手。自由开局，不实现比赛交换。</string>
     <string name="rule_hint_freestyle">双方均无禁手，任意落子。</string>
     <string name="rule_forbidden_generic">禁手，不能落在这里</string>
+    <string name="black_wins">● 黑方胜 · 已经连成五子</string>
+    <string name="white_wins">○ 白方胜 · 已经连成五子</string>
+    <string name="both_connected">双方均已成五 · 请核对局面</string>
+    <string name="board_full">棋盘已满 · 双方均未成五</string>
+    <string name="position_note">局面提示</string>
+    <string name="winning_marks">成五的棋子已用圆环标出</string>
+    <string name="continue_after_undo">点「撤销」退回一步，可继续对局</string>
+    <string name="edit_position">可用「摆棋」调整局面</string>
 
     <string name="settings_title">设置</string>
     <string name="action_undo">撤销</string>

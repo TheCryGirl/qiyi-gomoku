@@ -215,6 +215,10 @@ public final class OpeningFlow {
 
     /** 一份完整的开局状态快照，供 {@link #undo()} 整体回退。 */
     private static final class Snapshot {
+        // 与撤销快照共用生命周期，撤销后改走不会带上旧分支。
+        String action;
+        boolean placedStone;
+        String startState;
         final Piece[] cells;
         final Piece.Kind side;
         final Phase phase;
@@ -338,6 +342,10 @@ public final class OpeningFlow {
 
     public String exportState() {
         sync();
+        return encodeState();
+    }
+
+    private String encodeState() {
         StringBuilder sb = new StringBuilder();
         sb.append(phase.name()).append('|').append(placed).append('|').append(declaredOffers)
                 .append('|').append(swapDecided ? 1 : 0).append('|').append(swapAccepted ? 1 : 0)
@@ -351,6 +359,33 @@ public final class OpeningFlow {
             sb.append(pendingOffers.get(i));
         }
         return sb.toString();
+    }
+
+    /** 重放成功后，界面须绑定同一副棋盘和开局状态机。 */
+    public GomokuBoard board() { return board; }
+
+    /** 仅记录当前分支的真实操作。摆棋、换边截断手顺，重启后仍以该静态盘面为起点。 */
+    public String exportHistory() {
+        sync();
+        BitSet renjuCells = new BitSet();
+        List<Integer> moves = board.recordedMoves(renjuCells);
+        List<String> actions = new ArrayList<>();
+        String start = encodeState();
+        int openingMoves = 0;
+        if (!snapshots.isEmpty() && (!openingFinished || board.onlyMovesAfter(openingBoundary))) {
+            start = snapshots.get(0).startState;
+            for (Snapshot before : snapshots) {
+                actions.add(before.action);
+                if (before.placedStone) openingMoves++;
+            }
+        }
+        for (int i = openingMoves; i < moves.size(); i++) {
+            int cell = moves.get(i);
+            boolean renju = renjuCells.get(cell);
+            String rule = renju == mode.isRenju() ? "" : (renju ? "r" : "f");
+            actions.add(rule + cell);
+        }
+        return GomokuArchive.encodeHistory(board, mode, start, actions, moves);
     }
 
     /** 完整校验后一次提交；失败不清空当前候选、选择或撤销记录。 */
@@ -882,7 +917,7 @@ public final class OpeningFlow {
     public Result tap(int row, int col) {
         sync();
         Snapshot before = snapshot();
-        return record(before, dispatchTap(row, col));
+        return record(before, dispatchTap(row, col), Integer.toString(row * board.cols() + col));
     }
 
     /** Swap2：后手选择执黑。只记录颜色，不改盘面与轮次。 */
@@ -904,7 +939,7 @@ public final class OpeningFlow {
         }
         enterPhase(Phase.ADD_TWO);
         placed = 0;
-        return record(before, Result.recorded());
+        return record(before, Result.recorded(), "add");
     }
 
     /** Swap2：先手选择执黑。只记录颜色，不改盘面与轮次。 */
@@ -926,7 +961,7 @@ public final class OpeningFlow {
         }
         enterPhase(Phase.T_SWAP4);
         placed = 0;
-        return record(before, Result.recorded());
+        return record(before, Result.recorded(), "single");
     }
 
     /** 塔拉山口：黑方选择十打，进入连放 10 个打点的阶段。 */
@@ -938,7 +973,7 @@ public final class OpeningFlow {
         }
         enterPhase(Phase.T_TEN_PLACE);
         placed = 0;
-        return record(before, Result.recorded());
+        return record(before, Result.recorded(), "ten");
     }
 
     /** 索索夫-8：白方声明打点数，取值 1..8。只记录，不改盘面与轮次。 */
@@ -954,7 +989,7 @@ public final class OpeningFlow {
         declaredOffers = n;
         enterPhase(Phase.SO_SWAP2);
         placed = 0;
-        return record(before, Result.recorded());
+        return record(before, Result.recorded(), "d" + n);
     }
 
     /** 交换阶段：选择交换。只记录，不改盘面与轮次。 */
@@ -971,7 +1006,7 @@ public final class OpeningFlow {
     public Result removeFifth(int row, int col) {
         sync();
         Snapshot before = snapshot();
-        return record(before, removeFifthBody(row, col));
+        return record(before, removeFifthBody(row, col), Integer.toString(row * board.cols() + col));
     }
 
     private Result removeFifthBody(int row, int col) {
@@ -1006,7 +1041,7 @@ public final class OpeningFlow {
     public Result keepOffer(int row, int col) {
         sync();
         Snapshot before = snapshot();
-        return record(before, keepOfferBody(row, col));
+        return record(before, keepOfferBody(row, col), Integer.toString(row * board.cols() + col));
     }
 
     private Result keepOfferBody(int row, int col) {
@@ -1320,7 +1355,7 @@ public final class OpeningFlow {
         enterPhase(Phase.NORMAL);
         openingFinished = true;
         placed = 0;
-        return record(before, Result.recorded());
+        return record(before, Result.recorded(), color == Piece.Kind.BLACK ? "black" : "white");
     }
 
     private Result chooseFirst(Piece.Kind color) {
@@ -1333,7 +1368,7 @@ public final class OpeningFlow {
         enterPhase(Phase.NORMAL);
         openingFinished = true;
         placed = 0;
-        return record(before, Result.recorded());
+        return record(before, Result.recorded(), color == Piece.Kind.BLACK ? "black" : "white");
     }
 
     private Result decideSwap(boolean accepted) {
@@ -1357,7 +1392,7 @@ public final class OpeningFlow {
             openingFinished = true;
         }
 
-        return record(before, Result.recorded());
+        return record(before, Result.recorded(), accepted ? "swap" : "decline");
     }
 
     /** 当前交换阶段的下一阶段；不在交换阶段时返回 {@code null}。 */
@@ -1446,7 +1481,7 @@ public final class OpeningFlow {
             Piece expected = i == cell ? pieceOf(Piece.Kind.WHITE) : beforeFourth.cells[i];
             if (!java.util.Objects.equals(expected, board.get(i / board.cols(), i % board.cols()))) return;
         }
-        snapshots.add(beforeFourth);
+        record(beforeFourth, Result.changed(), Integer.toString(cell));
         beforeFourth = null;
         awaitingFourth = false;
         placed = 0;
@@ -1456,10 +1491,12 @@ public final class OpeningFlow {
     // ---------------------------------------------------------------- 撤销快照
 
     /** 记一份当前完整状态；只在操作确实成功时入栈。 */
-    private Result record(Snapshot before, Result result) {
+    private Result record(Snapshot before, Result result, String action) {
         if (!result.handled() || !result.ok()) {
             return result;
         }
+        before.action = action;
+        before.placedStone = result.boardChanged();
         snapshots.add(before);
         if (openingFinished) openingBoundary = board.historyTop();
         return result;
@@ -1477,9 +1514,11 @@ public final class OpeningFlow {
         for (int i = 0; i < pendingOffers.size(); i++) {
             offerCopy[i] = pendingOffers.get(i);
         }
-        return new Snapshot(cells, board.sideToMove(), phase, placed, secondChoice, firstChoice,
+        Snapshot current = new Snapshot(cells, board.sideToMove(), phase, placed, secondChoice, firstChoice,
                 swapAccepted, swapDecided, awaitingFourth, openingFinished, resumed,
                 offerCopy, declaredOffers, board.playedCells());
+        if (snapshots.isEmpty()) current.startState = encodeState();
+        return current;
     }
 
     private void restore(Snapshot s) {
@@ -1497,7 +1536,7 @@ public final class OpeningFlow {
             board.setSideToMove(s.side);
         }
         board.clearHistory(); // 开局撤销由快照负责，棋盘不需要逐点历史
-        board.restoreOpeningPrefix(s.moves);
+        board.restoreOpeningPrefix(s.moves, mode.isRenju());
         phase = s.phase;
         placed = s.placed;
         secondChoice = s.secondChoice;

@@ -24,11 +24,14 @@ public abstract class AbstractBoard implements Board {
     /** 一次可撤销的改动。{@code row == -1} 表示整盘快照，{@code row == -2} 表示行棋方变更。 */
     private static final class Change {
         int played = -1;
+        boolean renju;
         final int row;
         final int col;
         final Piece before;
         final Piece after;
         final Piece[] snapshot;
+        /** 清盘前最后一段实战着法，不保留摆棋改动或更早的整盘快照。 */
+        Deque<Change> previousMoves;
         final Piece.Kind sideBefore;
         /** 合并记录：按原顺序存放被合并的若干条记录。 */
         final Change[] merged;
@@ -97,18 +100,30 @@ public abstract class AbstractBoard implements Board {
     final Object historyTop() { return history.peek(); }
     final int lastConfirmedCell() { return history.isEmpty() ? -1 : history.element().played; }
 
+    /** 只有开局终点之后始终是正式着法，才能把开局决定接到当前棋谱前面。 */
+    final boolean onlyMovesAfter(Object boundary) {
+        for (Change change : history) {
+            if (change == boundary) return true;
+            if (change.played < 0) return false;
+        }
+        return boundary == null;
+    }
+
     // Only a confirmed move can annotate a change. Static loads and setup edits are boundaries.
-    final void markPlayed(int row, int col) {
+    final void markPlayed(int row, int col, boolean renju) {
         history.element().played = index(row, col);
+        history.element().renju = renju;
     }
 
     private java.util.List<Integer> openingPrefix = java.util.Collections.emptyList();
+    private boolean openingRenju;
 
-    final void restoreOpeningPrefix(java.util.List<Integer> moves) {
+    final void restoreOpeningPrefix(java.util.List<Integer> moves, boolean renju) {
         openingPrefix = moves;
+        openingRenju = renju;
     }
 
-    final java.util.List<Integer> recordedMoves() {
+    final java.util.List<Integer> recordedMoves(java.util.BitSet renjuCells) {
         java.util.List<Integer> result = new java.util.ArrayList<>();
         for (Change change : history) {
             if (change.played < 0) {
@@ -116,9 +131,13 @@ public abstract class AbstractBoard implements Board {
                 return result;
             }
             result.add(change.played);
+            if (renjuCells != null && change.renju) renjuCells.set(change.played);
         }
         java.util.Collections.reverse(result);
         result.addAll(0, openingPrefix);
+        if (renjuCells != null && openingRenju) {
+            for (int cell : openingPrefix) renjuCells.set(cell);
+        }
         return result;
     }
 
@@ -180,6 +199,7 @@ public abstract class AbstractBoard implements Board {
         if (c.isWholeBoard()) {
             System.arraycopy(c.snapshot, 0, cells, 0, cells.length);
             sideToMove = c.sideBefore;
+            if (c.previousMoves != null) history.addAll(c.previousMoves);
             return;
         }
         cells[c.row * cols() + c.col] = c.before;
@@ -259,15 +279,22 @@ public abstract class AbstractBoard implements Board {
      * 因此一次 {@link #undo()} 即可回到替换前的完整状态。
      */
     protected final void loadFrom(Runnable mutator, Piece.Kind side) {
-        Piece[] snapshot = cells.clone();
-        Piece.Kind sideBefore = sideToMove;
+        Change snapshot = new Change(cells.clone(), sideToMove);
+        for (Change change : history) {
+            if (change.played < 0) {
+                openingPrefix = java.util.Collections.emptyList();
+                break;
+            }
+            if (snapshot.previousMoves == null) snapshot.previousMoves = new ArrayDeque<>();
+            snapshot.previousMoves.addLast(change);
+        }
         revision++;
         Arrays.fill(cells, null);
         history.clear();
         mutator.run();
         history.clear();
         this.sideToMove = side;
-        history.push(new Change(snapshot, sideBefore));
+        history.push(snapshot);
     }
 
     /** 该棋种是否接受这种棋子。 */

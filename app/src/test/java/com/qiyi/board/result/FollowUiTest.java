@@ -306,7 +306,11 @@ public class FollowUiTest {
         assertTrue("预测箭头用独立标记", src.contains("FollowText.PREDICTION_LABEL"));
         assertTrue("预测箭头颜色与一选不同", src.contains("COLOR_PREDICTION"));
         assertEquals("只有手动开始的那一轮能开启跟随", 1, occurrences(src, "follow.startManual("));
-        assertTrue("切后台要撤销跟随", methodBody(src, "protected void onPause()").contains("follow.stop()"));
+        assertTrue("搜索已结束但仍在跟随时，切后台也要刷新结果区",
+                methodBody(src, "protected void onPause()").contains("runningSearch != null || follow.active()"));
+        String stop = methodBody(src, "private void onStopSearch()");
+        assertTrue("先撤销跟随再重新渲染", stop.contains("follow.stop()")
+                && stop.indexOf("follow.stop()") < stop.indexOf("renderCandidates()"));
         assertTrue("切后台要真的停掉在跑的搜索",
                 methodBody(src, "protected void onPause()").contains("onStopSearch()"));
         assertTrue("退到后台要释放常驻引擎",

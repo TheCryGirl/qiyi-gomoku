@@ -73,7 +73,7 @@ public class MainActivity extends AppCompatActivity implements BoardView.OnBoard
     /** 摆棋工具：放置 / 擦除。 */
     private enum Tool { PLACE, ERASE }
 
-    private final GomokuBoard gomoku = new GomokuBoard();
+    private GomokuBoard gomoku = new GomokuBoard();
     /** 比赛开局模式（无禁手 / 有禁手 / Swap2 / 三手交换五手两打）。 */
     private OpeningMode openingMode = OpeningMode.FREESTYLE;
     /** 开局状态机；盘面为空时从该模式开局初始阶段开始。 */
@@ -82,7 +82,7 @@ public class MainActivity extends AppCompatActivity implements BoardView.OnBoard
     private final ArrowSet arrows = new ArrowSet();
 
     /** 两步操作的状态机：选中/预选都在这里，视图只按它高亮。 */
-    private final GomokuPlacement gomokuPlacement = new GomokuPlacement(gomoku);
+    private GomokuPlacement gomokuPlacement = new GomokuPlacement(gomoku);
     private final XiangqiInteraction xiangqiInteraction = new XiangqiInteraction(xiangqi);
 
     private BoardView boardView;
@@ -327,16 +327,18 @@ public class MainActivity extends AppCompatActivity implements BoardView.OnBoard
     private void showHistory() {
         List<Integer> cells = gomoku.playedCells();
         StringBuilder moves = new StringBuilder();
+        int number = 0;
         for (int cell : cells) {
             int row = cell / gomoku.cols(), col = cell % gomoku.cols();
             Piece piece = gomoku.get(row, col);
             if (piece == null) continue;
             if (moves.length() > 0) moves.append('\n');
-            moves.append(piece.kind() == Piece.Kind.BLACK ? "●  黑方    " : "○  白方    ")
+            moves.append(++number).append(".    ")
+                    .append(piece.kind() == Piece.Kind.BLACK ? "●  黑方    " : "○  白方    ")
                     .append(BoardFrame.labelFor(row, col, gomoku));
         }
-        new AlertDialog.Builder(this).setTitle("棋谱 · 本次可追溯着法")
-                .setMessage(moves.length() == 0 ? "暂无记录。摆棋和载入的静态局面不推断手顺。" : moves.toString())
+        new AlertDialog.Builder(this).setTitle("棋谱 · 已记录 " + number + " 手")
+                .setMessage(number == 0 ? "暂无着法。摆棋和旧存档只保留盘面，接着下的棋会从第 1 手记起。" : moves.toString())
                 .setPositiveButton("关闭", null).show();
     }
 
@@ -417,7 +419,7 @@ public class MainActivity extends AppCompatActivity implements BoardView.OnBoard
             xiangqi.clearHistory();
         }
         String cells = store.gomokuCells();
-        if (!TextUtils.isEmpty(cells) && !GomokuArchive.restore(gomoku, cells)) {
+        if (cells != null && !GomokuArchive.restore(gomoku, cells)) {
             protectArchive = true;
         }
         gomoku.clearHistory();
@@ -437,6 +439,25 @@ public class MainActivity extends AppCompatActivity implements BoardView.OnBoard
                 protectArchive = true;
                 new AlertDialog.Builder(this).setTitle("开局存档异常")
                         .setMessage("已保留原档。当前仅按盘面查看，暂不自动保存。若要用当前局面替换原档，请在设置中确认。")
+                        .setPositiveButton("知道了", null).show();
+            }
+        }
+        String history = store.gomokuHistory();
+        if (!protectArchive && store.hasInvalidGomokuDataType()) {
+            protectArchive = true;
+            new AlertDialog.Builder(this).setTitle("棋局存档格式异常")
+                    .setMessage("已保留原档，自动保存已暂停。请核对当前局面后再到设置中决定是否替换。")
+                    .setPositiveButton("知道了", null).show();
+        } else if (!protectArchive && !TextUtils.isEmpty(history)) {
+            OpeningFlow replay = GomokuArchive.replayHistory(history, openingMode, cells, archived);
+            if (replay != null) {
+                openingFlow = replay;
+                gomoku = replay.board();
+                gomokuPlacement = new GomokuPlacement(gomoku);
+            } else {
+                protectArchive = true;
+                new AlertDialog.Builder(this).setTitle("棋谱与存档不一致")
+                        .setMessage("已保留原档，当前只恢复盘面和开局阶段。自动保存已暂停，核对后可在设置中用当前局面替换原档。")
                         .setPositiveButton("知道了", null).show();
             }
         }
@@ -490,6 +511,7 @@ public class MainActivity extends AppCompatActivity implements BoardView.OnBoard
         snapshot.saveGomokuRuleName(gomoku.rule().name());
         snapshot.saveGomokuCells(GomokuArchive.encode(gomoku));
         snapshot.saveOpeningState(openingFlow.exportState());
+        snapshot.saveGomokuHistory(openingFlow.exportHistory());
         snapshot.saveGomokuPlayModeName(gomoku.playMode().name());
         snapshot.apply();
     }
@@ -1234,6 +1256,7 @@ public class MainActivity extends AppCompatActivity implements BoardView.OnBoard
         List<Integer> moves = gomoku.playedCells();
         boardView.setOpeningOffers(openingFlow.pendingOffers(), moves.isEmpty() ? -1 : moves.get(moves.size() - 1));
         boardView.setForbiddenPoints(currentKind == BoardKind.GOMOKU ? openingFlow.forbiddenPoints() : null);
+        boardView.setWinningPoints(currentKind == BoardKind.GOMOKU ? gomoku.winningPoints() : null);
         syncHighlights();
     }
 
@@ -1273,9 +1296,10 @@ public class MainActivity extends AppCompatActivity implements BoardView.OnBoard
         arrows.clear();
         syncPositionHighlights();
         persistBoard();
-        updateFollowControls();
-        if (!follow.active()) {
+        // 正常收局直接结束跟随，不把胜着当成自动分析失败。
+        if (gameEnded() || !follow.active()) {
             follow.abort(); // 盘面已变，同盘重搜的历史提示不再适用。
+            updateFollowControls();
             boardView.invalidate();
             return;
         }
@@ -1369,14 +1393,28 @@ public class MainActivity extends AppCompatActivity implements BoardView.OnBoard
         }
     }
 
-    private void onReset() {
-        clearBoardSelection();
-        if (currentKind == BoardKind.XIANGQI) {
-            xiangqi.setupInitialPosition();
-        } else {
-            resetGomokuPosition();
+    private void confirmOpeningRestart(Runnable restart) {
+        if (currentKind == BoardKind.GOMOKU && openingMode.hasOpening() && hasStones()) {
+            new AlertDialog.Builder(this).setTitle("重新开局？")
+                    .setMessage("将清空棋盘、棋谱和开局决定，回到第一手。此操作不可撤销。")
+                    .setNegativeButton("取消", null)
+                    .setPositiveButton("重新开局", (d, w) -> restart.run())
+                    .show();
+            return;
         }
-        onBoardEdited();
+        restart.run();
+    }
+
+    private void onReset() {
+        confirmOpeningRestart(() -> {
+            clearBoardSelection();
+            if (currentKind == BoardKind.XIANGQI) {
+                xiangqi.setupInitialPosition();
+            } else {
+                resetGomokuPosition();
+            }
+            onBoardEdited();
+        });
     }
 
     private boolean allowBoardEditing() {
@@ -1439,6 +1477,15 @@ public class MainActivity extends AppCompatActivity implements BoardView.OnBoard
             statusText.setText(canChooseColor ? "点此选择执色，也可先分析棋盘" : openingFlow.statusText());
             return;
         }
+        if (currentKind == BoardKind.GOMOKU && isRuleBased()) {
+            switch (gomoku.outcome()) {
+                case BLACK_WIN: statusText.setText(R.string.black_wins); return;
+                case WHITE_WIN: statusText.setText(R.string.white_wins); return;
+                case BOTH: statusText.setText(R.string.both_connected); return;
+                case FULL: statusText.setText(R.string.board_full); return;
+                case PLAYING: break;
+            }
+        }
         Board board = currentBoard();
         boolean red = currentKind == BoardKind.XIANGQI && board.sideToMove() == Piece.Kind.RED;
         boolean black = board.sideToMove() == Piece.Kind.BLACK;
@@ -1455,10 +1502,14 @@ public class MainActivity extends AppCompatActivity implements BoardView.OnBoard
             }
         }
         if (currentKind == BoardKind.GOMOKU && gomoku.hasFiveInARow()) {
-            if (isRuleBased()) sb.setLength(0);
-            sb.append(isRuleBased() ? "本局结束 · 已经连成五子" : "，已经连成五子");
+            sb.append("，已经连成五子");
         }
         statusText.setText(sb.toString());
+    }
+
+    private boolean gameEnded() {
+        return currentKind == BoardKind.GOMOKU && isRuleBased()
+                && gomoku.outcome() != GomokuBoard.Outcome.PLAYING;
     }
 
     /** 当前工具模式短语，必须与真实状态一致。 */
@@ -1935,6 +1986,14 @@ public class MainActivity extends AppCompatActivity implements BoardView.OnBoard
     }
 
     private void resetAnalysisCard() {
+        if (gameEnded()) {
+            String title = getString(gomoku.hasFiveInARow() ? R.string.winning_marks : R.string.board_full);
+            String hint = getString(gomoku.canUndo() ? R.string.continue_after_undo : R.string.edit_position);
+            resetSummary(title, hint);
+            resultTitle.setText(R.string.position_note);
+            resultText.setText(hint);
+            return;
+        }
         String message = runningSearch == null ? "等待分析" : "分析中…";
         resetSummary(message, "首选与胜率将在引擎返回后显示");
         resultText.setText(message);
@@ -2192,7 +2251,7 @@ public class MainActivity extends AppCompatActivity implements BoardView.OnBoard
             Button replace = settingsButton("用当前局面替换异常存档");
             replace.setOnClickListener(v -> new AlertDialog.Builder(this)
                     .setTitle("确认替换异常存档？")
-                    .setMessage("这将覆盖原来的开局记录，并恢复自动保存。")
+                    .setMessage("这将覆盖原来的棋盘、棋谱和开局记录，并恢复自动保存。")
                     .setNegativeButton("取消", null)
                     .setPositiveButton("替换", (d, w) -> {
                         protectArchive = false;
@@ -2215,7 +2274,7 @@ public class MainActivity extends AppCompatActivity implements BoardView.OnBoard
         container.addView(openingBtn, fullWidth());
         if (openingMode.hasOpening()) {
             Button restartOpeningBtn = settingsButton("重新开局");
-            restartOpeningBtn.setOnClickListener(v -> {
+            restartOpeningBtn.setOnClickListener(v -> confirmOpeningRestart(() -> {
                 stopRunningSearch();
                 follow.abort();
                 arrows.clear();
@@ -2228,7 +2287,7 @@ public class MainActivity extends AppCompatActivity implements BoardView.OnBoard
                 renderCandidates();
                 updateFollowControls();
                 maybeShowOpeningChoice();
-            });
+            }));
             container.addView(restartOpeningBtn, fullWidth());
         }
 
@@ -2494,11 +2553,10 @@ public class MainActivity extends AppCompatActivity implements BoardView.OnBoard
         super.onPause();
         // 切到后台就结束连续分析，并且真的要停掉在跑的那一轮：
         // 只清跟随状态而让搜索继续跑，会在用户看不见的时候白烧 CPU。
-        follow.stop();
-        if (runningSearch != null) {
+        // 当前搜索可能已经结束。此时也要移除复盘正文里的跟随提示。
+        if (runningSearch != null || follow.active()) {
             onStopSearch();
         }
-        updateFollowControls();
         persistBoard();
         store.save(settings);
     }

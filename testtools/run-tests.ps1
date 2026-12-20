@@ -6,7 +6,19 @@ param(
 # Compile from current sources, not cached app/build classes. No device or network needed.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-if (!$GameToolsRoot) { $GameToolsRoot = Split-Path -Parent (Split-Path -Parent $root) }
+if (!$GameToolsRoot) {
+    # 兼容独立检出和 GameTools/棋弈/双端升级/qiyi-*，只查找相邻的离线工具链。
+    $candidate = $root
+    for ($i = 0; $i -lt 3; $i++) {
+        $candidate = Split-Path -Parent $candidate
+        if (!$candidate) { break }
+        if (Test-Path "$candidate/04_*/Android_*/android-env") {
+            $GameToolsRoot = $candidate
+            break
+        }
+    }
+    if (!$GameToolsRoot) { throw '找不到现有离线构建环境，请通过 -GameToolsRoot 指定其父目录。' }
+}
 $env04 = Get-ChildItem $GameToolsRoot -Directory -Filter '04_*' | Select-Object -First 1
 $androidEnv = Get-ChildItem $env04.FullName -Directory -Filter 'Android_*' | Select-Object -First 1
 $base = Join-Path $androidEnv.FullName 'android-env'
